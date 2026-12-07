@@ -1,0 +1,19 @@
+# Merge into your Codex config; replace the example paths before use.
+[mcp_servers.schneider-plc-rtu]
+command = 'C:\path\to\schneider-plc-rtu-mcp\.venv\Scripts\python.exe'
+args = ['-m', 'schneider_plc_rtu_mcp']
+startup_timeout_sec = 30
+tool_timeout_sec = 600
+default_tools_approval_mode = "writes"
+
+[mcp_servers.schneider-plc-rtu.env]
+SEMCP_TOOL_PROFILE = "offline"
+SEMCP_ENABLE_ONLINE = "0"
+SEMCP_WORKSPACE = 'C:\PLC-Work'
+SEMCP_READ_ROOTS = 'C:\PLC-Work'
+SEMCP_WRITE_ROOTS = 'C:\PLC-Work'
+SEMCP_XPDF_CONTEXT = 'C:\ProgramData\Schneider Electric\CommonControlExpert\16.2\Xpdf\SCBForSCADAPack.xpdf'
+# Uncomment and adjust for a non-default RemoteConnect installation.
+# SEMCP_REMOTECONNECT_HOME = 'C:\Program Files (x86)\Schneider Electric\RemoteConnect'
+# The default surface is code mode (search_api, describe_api, run_script, get_status).
+# SEMCP_SURFACE = "classic"

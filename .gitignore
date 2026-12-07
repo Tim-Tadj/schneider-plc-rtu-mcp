@@ -1,0 +1,42 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Local tooling, integration artefacts and scratch output
+.tools/
+_attic/
+.semcp/
+
+# Vendor project files, exports and project data: never commit
+*.stu
+*.STU
+*.sta
+*.STA
+*.prj
+*.PRJ
+*.rcz
+*.RCZ
+*.apx
+*.APX
+*.zef
+*.xef
+*.ztx
+*.xls
+*.bak
+*.BAK
+*.xpdf
+*_ImportLog.txt
+ref_*.xml
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "schneider-plc-rtu": {
+      "type": "stdio",
+      "command": "__SERVER_EXE__",
+      "args": [],
+      "env": {
+        "SEMCP_TOOL_PROFILE": "offline",
+        "SEMCP_ENABLE_ONLINE": "0",
+        "SEMCP_WORKSPACE": "__WORKSPACE__",
+        "SEMCP_READ_ROOTS": "__WORKSPACE__",
+        "SEMCP_WRITE_ROOTS": "__WORKSPACE__",
+        "SEMCP_XPDF_CONTEXT": "__XPDF_CONTEXT__",
+        "SEMCP_REMOTECONNECT_HOME": "__REMOTE_HOME__"
+      }
+    }
+  }
+}

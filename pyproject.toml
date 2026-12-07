@@ -1,0 +1,50 @@
+[project]
+name = "schneider-plc-rtu-mcp"
+version = "1.0.0"
+description = "MCP server for Schneider Electric Control Expert and SCADAPack RemoteConnect projects"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Tim Tadj" }]
+keywords = ["mcp", "model-context-protocol", "schneider-electric", "control-expert", "unity-pro", "m340", "m580",
+            "scadapack", "remoteconnect", "plc", "rtu", "iec-61131-3", "structured-text", "claude-code", "codex"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Manufacturing",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+]
+dependencies = [
+    "anyio>=4.5,<5",
+    "mcp>=1.30.0,<2",
+    "pywin32>=306; sys_platform == 'win32'",
+    "pymodbus>=3.10,<4",
+    "lxml>=5.0",
+    "xlrd>=2.0,<3",
+    "xlutils>=2.0,<3",
+]
+
+[project.urls]
+Homepage = "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp"
+Repository = "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp"
+Issues = "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp/issues"
+Changelog = "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp/blob/main/CHANGELOG.md"
+
+[project.scripts]
+schneider-plc-rtu-mcp = "schneider_plc_rtu_mcp.mcp.app:main"
+
+[dependency-groups]
+build = ["pyinstaller==6.22.3; sys_platform == 'win32'"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"schneider_plc_rtu_mcp.products.remoteconnect.native" = ["*.cs"]

@@ -1,0 +1,14 @@
+{
+  "name": "schneider-plc-rtu-local",
+  "description": "Local Windows build of schneider-plc-rtu-mcp",
+  "owner": {
+    "name": "Tim Tadj"
+  },
+  "plugins": [
+    {
+      "name": "schneider-plc-rtu-mcp",
+      "source": "./claude-plugin",
+      "description": "Control Expert and SCADAPack RemoteConnect projects: offline inspection and editing of disposable copies"
+    }
+  ]
+}

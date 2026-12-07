@@ -1,0 +1,22 @@
+{
+  "name": "schneider-plc-rtu-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for Schneider Electric Control Expert (Unity Pro) and SCADAPack RemoteConnect projects on Windows",
+  "author": {
+    "name": "Tim Tadj"
+  },
+  "homepage": "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp",
+  "repository": "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "control-expert",
+    "unity-pro",
+    "remoteconnect",
+    "scadapack",
+    "plc",
+    "rtu",
+    "iec-61131-3",
+    "windows"
+  ]
+}

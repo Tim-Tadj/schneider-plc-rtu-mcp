@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "schneider-plc-rtu": {
+      "type": "stdio",
+      "command": "C:\\path\\to\\schneider-plc-rtu-mcp\\runtime\\schneider-plc-rtu-mcp.exe",
+      "args": [],
+      "env": {
+        "SEMCP_TOOL_PROFILE": "offline",
+        "SEMCP_ENABLE_ONLINE": "0",
+        "SEMCP_WORKSPACE": "C:\\path\\to\\schneider-plc-rtu-mcp\\workspace",
+        "SEMCP_READ_ROOTS": "C:\\path\\to\\schneider-plc-rtu-mcp\\workspace",
+        "SEMCP_WRITE_ROOTS": "C:\\path\\to\\schneider-plc-rtu-mcp\\workspace"
+      }
+    }
+  }
+}

@@ -1,0 +1,464 @@
+{
+ "close_project": {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "inputSchema": {
+   "properties": {
+    "save": {
+     "default": false,
+     "title": "Save",
+     "type": "boolean"
+    }
+   },
+   "title": "close_projectArguments",
+   "type": "object"
+  }
+ },
+ "get_capabilities": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {},
+   "title": "get_capabilitiesArguments",
+   "type": "object"
+  }
+ },
+ "get_language_reference": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "language": {
+     "title": "Language",
+     "type": "string"
+    }
+   },
+   "required": [
+    "language"
+   ],
+   "title": "get_language_referenceArguments",
+   "type": "object"
+  }
+ },
+ "get_project_setting": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "ident": {
+     "title": "Ident",
+     "type": "string"
+    }
+   },
+   "required": [
+    "ident"
+   ],
+   "title": "get_project_settingArguments",
+   "type": "object"
+  }
+ },
+ "get_project_structure": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {},
+   "title": "get_project_structureArguments",
+   "type": "object"
+  }
+ },
+ "get_status": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {},
+   "title": "get_statusArguments",
+   "type": "object"
+  }
+ },
+ "inspect_parameter_csv": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "dnp3_address": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Dnp3 Address"
+    },
+    "limit": {
+     "default": 50,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "title": "Offset",
+     "type": "integer"
+    },
+    "path": {
+     "title": "Path",
+     "type": "string"
+    },
+    "tag_filter": {
+     "default": "",
+     "title": "Tag Filter",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path"
+   ],
+   "title": "inspect_parameter_csvArguments",
+   "type": "object"
+  }
+ },
+ "inspect_remoteconnect_bulk_edit_workbook": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "limit": {
+     "default": 100,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "path": {
+     "title": "Path",
+     "type": "string"
+    },
+    "sheet_name": {
+     "default": "",
+     "title": "Sheet Name",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path"
+   ],
+   "title": "inspect_remoteconnect_bulk_edit_workbookArguments",
+   "type": "object"
+  }
+ },
+ "inspect_remoteconnect_configuration_relationships": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "max_issues": {
+     "default": 200,
+     "title": "Max Issues",
+     "type": "integer"
+    },
+    "path": {
+     "title": "Path",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path"
+   ],
+   "title": "inspect_remoteconnect_configuration_relationshipsArguments",
+   "type": "object"
+  }
+ },
+ "inspect_remoteconnect_project": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "path": {
+     "title": "Path",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path"
+   ],
+   "title": "inspect_remoteconnect_projectArguments",
+   "type": "object"
+  }
+ },
+ "inventory_remoteconnect_configuration": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "path": {
+     "title": "Path",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path"
+   ],
+   "title": "inventory_remoteconnect_configurationArguments",
+   "type": "object"
+  }
+ },
+ "list_data_types": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {},
+   "title": "list_data_typesArguments",
+   "type": "object"
+  }
+ },
+ "list_variables": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "max_results": {
+     "default": 200,
+     "title": "Max Results",
+     "type": "integer"
+    },
+    "name_filter": {
+     "default": "",
+     "title": "Name Filter",
+     "type": "string"
+    }
+   },
+   "title": "list_variablesArguments",
+   "type": "object"
+  }
+ },
+ "open_project": {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "inputSchema": {
+   "properties": {
+    "path": {
+     "title": "Path",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path"
+   ],
+   "title": "open_projectArguments",
+   "type": "object"
+  }
+ },
+ "open_remoteconnect_logic": {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "inputSchema": {
+   "properties": {
+    "path": {
+     "title": "Path",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path"
+   ],
+   "title": "open_remoteconnect_logicArguments",
+   "type": "object"
+  }
+ },
+ "read_remoteconnect_feedback": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "latest": {
+     "default": true,
+     "title": "Latest",
+     "type": "boolean"
+    },
+    "log_path": {
+     "default": "",
+     "title": "Log Path",
+     "type": "string"
+    },
+    "max_files": {
+     "default": 20,
+     "title": "Max Files",
+     "type": "integer"
+    }
+   },
+   "title": "read_remoteconnect_feedbackArguments",
+   "type": "object"
+  }
+ },
+ "read_remoteconnect_import_report": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "log_path": {
+     "title": "Log Path",
+     "type": "string"
+    }
+   },
+   "required": [
+    "log_path"
+   ],
+   "title": "read_remoteconnect_import_reportArguments",
+   "type": "object"
+  }
+ },
+ "read_section": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "section": {
+     "title": "Section",
+     "type": "string"
+    },
+    "task": {
+     "title": "Task",
+     "type": "string"
+    }
+   },
+   "required": [
+    "task",
+    "section"
+   ],
+   "title": "read_sectionArguments",
+   "type": "object"
+  }
+ },
+ "read_st_source": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "limit": {
+     "default": 12000,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "title": "Offset",
+     "type": "integer"
+    },
+    "section": {
+     "title": "Section",
+     "type": "string"
+    },
+    "task": {
+     "title": "Task",
+     "type": "string"
+    }
+   },
+   "required": [
+    "task",
+    "section"
+   ],
+   "title": "read_st_sourceArguments",
+   "type": "object"
+  }
+ },
+ "validate_xml": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "file_path": {
+     "default": "",
+     "title": "File Path",
+     "type": "string"
+    },
+    "xml_content": {
+     "default": "",
+     "title": "Xml Content",
+     "type": "string"
+    }
+   },
+   "title": "validate_xmlArguments",
+   "type": "object"
+  }
+ }
+}

@@ -1,0 +1,132 @@
+{
+ "commit_ticket": {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": true,
+   "readOnlyHint": false
+  },
+  "inputSchema": {
+   "properties": {
+    "ticket_id": {
+     "title": "Ticket Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "ticket_id"
+   ],
+   "title": "commit_ticketArguments",
+   "type": "object"
+  }
+ },
+ "describe_api": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "names": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Names",
+     "type": "array"
+    }
+   },
+   "required": [
+    "names"
+   ],
+   "title": "describe_apiArguments",
+   "type": "object"
+  }
+ },
+ "get_status": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {},
+   "title": "get_statusArguments",
+   "type": "object"
+  }
+ },
+ "run_script": {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "inputSchema": {
+   "properties": {
+    "code": {
+     "title": "Code",
+     "type": "string"
+    },
+    "timeout_s": {
+     "default": 120,
+     "title": "Timeout S",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "code"
+   ],
+   "title": "run_scriptArguments",
+   "type": "object"
+  }
+ },
+ "search_api": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "detail": {
+     "default": "names",
+     "enum": [
+      "names",
+      "summary",
+      "full"
+     ],
+     "title": "Detail",
+     "type": "string"
+    },
+    "limit": {
+     "default": 20,
+     "title": "Limit",
+     "type": "integer"
+    },
+    "namespace": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Namespace"
+    },
+    "query": {
+     "default": "",
+     "title": "Query",
+     "type": "string"
+    }
+   },
+   "title": "search_apiArguments",
+   "type": "object"
+  }
+ }
+}

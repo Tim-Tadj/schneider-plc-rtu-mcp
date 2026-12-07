@@ -1,0 +1,26 @@
+{
+  "name": "schneider-plc-rtu-mcp",
+  "version": "__VERSION__",
+  "description": "Local Windows MCP server for Schneider Electric Control Expert (Unity Pro) and SCADAPack RemoteConnect projects.",
+  "author": {
+    "name": "Tim Tadj"
+  },
+  "homepage": "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp",
+  "repository": "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp",
+  "license": "MIT",
+  "keywords": ["mcp", "control-expert", "unity-pro", "remoteconnect", "scadapack", "plc", "rtu", "iec-61131-3", "windows"],
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Schneider PLC/RTU",
+    "shortDescription": "Inspect and edit PLC and RTU project copies",
+    "longDescription": "Inspect and edit disposable copies of Control Expert (M340, M580) and SCADAPack RemoteConnect projects on a Windows engineering workstation. Requires separately installed, licensed Schneider Electric software. The offline profile excludes equipment operations. Not affiliated with Schneider Electric.",
+    "developerName": "Tim Tadj",
+    "category": "Developer Tools",
+    "capabilities": ["Inspect project copies", "Edit project copies"],
+    "websiteURL": "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp",
+    "defaultPrompt": ["Inspect a disposable project copy in the workspace and report its logic sections."],
+    "brandColor": "#216C54",
+    "composerIcon": "./assets/icon.svg",
+    "logo": "./assets/icon.svg"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "schneider-plc-rtu": {
+      "command": "C:\\path\\to\\schneider-plc-rtu-mcp\\.venv\\Scripts\\python.exe",
+      "args": [
+        "-m",
+        "schneider_plc_rtu_mcp"
+      ],
+      "env": {
+        "SEMCP_TOOL_PROFILE": "offline",
+        "SEMCP_ENABLE_ONLINE": "0",
+        "SEMCP_WORKSPACE": "C:\\PLC-Work",
+        "SEMCP_READ_ROOTS": "C:\\PLC-Work",
+        "SEMCP_WRITE_ROOTS": "C:\\PLC-Work",
+        "SEMCP_XPDF_CONTEXT": "C:\\ProgramData\\Schneider Electric\\CommonControlExpert\\16.2\\Xpdf\\SCBForSCADAPack.xpdf"
+      }
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "manifest_version": "0.3",
+  "name": "schneider-plc-rtu-mcp",
+  "display_name": "Schneider PLC/RTU",
+  "version": "__VERSION__",
+  "description": "Inspect and edit disposable Control Expert and SCADAPack RemoteConnect project copies on Windows.",
+  "long_description": "MCP server for Schneider Electric EcoStruxure Control Expert (Unity Pro) and SCADAPack RemoteConnect projects, in code mode by default. Includes the Python runtime and dependencies. Requires separately installed, licensed Schneider Electric software. The offline profile excludes equipment operations. Keep engineering originals outside the disposable workspace. Not affiliated with, endorsed or supported by Schneider Electric.",
+  "author": {
+    "name": "Tim Tadj"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp.git"
+  },
+  "homepage": "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp",
+  "documentation": "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp/blob/main/docs/BUILDS.md",
+  "support": "https://github.com/Tim-Tadj/schneider-plc-rtu-mcp/issues",
+  "license": "MIT",
+  "server": {
+    "type": "binary",
+    "entry_point": "runtime/schneider-plc-rtu-mcp.exe",
+    "mcp_config": {
+      "command": "${__dirname}/runtime/schneider-plc-rtu-mcp.exe",
+      "env": {
+        "SEMCP_WORKSPACE": "${user_config.workspace}",
+        "SEMCP_XPDF_CONTEXT": "${user_config.xpdf_context}",
+        "SEMCP_TOOL_PROFILE": "offline",
+        "SEMCP_ENABLE_ONLINE": "0"
+      }
+    }
+  },
+  "compatibility": {
+    "platforms": ["win32"]
+  },
+  "tools_generated": true,
+  "prompts_generated": true,
+  "keywords": ["mcp", "control-expert", "unity-pro", "remoteconnect", "scadapack", "plc", "rtu", "windows", "offline"],
+  "user_config": {
+    "workspace": {
+      "type": "directory",
+      "title": "Disposable project workspace",
+      "description": "Optional folder for project copies. Leave blank to use %LOCALAPPDATA%\\schneider-plc-rtu-mcp\\workspace. Keep engineering originals elsewhere.",
+      "required": false,
+      "default": "",
+      "multiple": false
+    },
+    "xpdf_context": {
+      "type": "file",
+      "title": "Installed SCADAPack XPDF context",
+      "description": "Optional SCBForSCADAPack.xpdf file from the licensed Schneider Electric installation, for SCADAPack logic. Leave blank for automatic discovery.",
+      "required": false,
+      "default": "",
+      "multiple": false
+    }
+  }
+}

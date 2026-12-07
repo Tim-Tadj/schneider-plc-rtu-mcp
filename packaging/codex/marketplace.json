@@ -1,0 +1,21 @@
+{
+  "name": "schneider-plc-rtu-local",
+  "interface": {
+    "displayName": "Schneider PLC/RTU (local)"
+  },
+  "plugins": [
+    {
+      "name": "schneider-plc-rtu-mcp",
+      "version": "__VERSION__",
+      "source": {
+        "source": "local",
+        "path": "./codex-plugin"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
