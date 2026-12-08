@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import tempfile
 import zipfile
 from collections import Counter
 from datetime import datetime
@@ -21,7 +22,15 @@ LOGIC_EXTENSIONS = (".stu", ".sta")
 DEFAULT_LOG_DIR = Path(os.environ.get("APPDATA", "")) / "Schneider Electric" / "RemoteConnect" / "Logs"
 
 
-def discover_bundle(path: str) -> dict:
+def discover_bundle(path: str, *, extract_rcz: bool = False, rcz_extract_dir: str | None = None) -> dict:
+    """Locate the PRJ/STU/STA/RCZ files belonging to ``path``.
+
+    With ``extract_rcz`` an ``.RCZ`` source is safely extracted into the empty
+    directory ``rcz_extract_dir`` (the caller owns it and removes it after use)
+    and the returned ``files`` are the extracted PRJ and logic archive, so audit
+    and inspection can proceed on them. The default leaves the archive unopened
+    (policy checks must not trigger extraction).
+    """
     source = Path(path).expanduser().resolve()
     if not source.is_file():
         raise FileNotFoundError(f"File not found: {source}")
@@ -40,8 +49,22 @@ def discover_bundle(path: str) -> dict:
         if match:
             files[ext[1:]] = str(match)
 
+    extracted_from = None
+    if extract_rcz and source.suffix.lower() == ".rcz":
+        from .rcz import RczError, extract_rcz as extract_archive
+        if not rcz_extract_dir:
+            raise ValueError("rcz_extract_dir is required to extract an RCZ")
+        try:
+            extracted = extract_archive(source, rcz_extract_dir)
+        except RczError as exc:
+            raise ValueError(f"Cannot use RCZ bundle {source}: {exc}") from exc
+        extracted_from = str(source)
+        files = {"rcz": str(source), **{k: v for k, v in extracted["files"].items() if k in ("prj", "sta", "stu")}}
+
     logic = next((files[e[1:]] for e in LOGIC_EXTENSIONS if e[1:] in files), None)
     return {
+        **({"extracted_from_rcz": extracted_from, "extracted_directory": extracted["directory"]}
+           if extracted_from else {}),
         "source": str(source),
         "base_name": source.stem,
         "directory": str(source.parent),
@@ -51,8 +74,27 @@ def discover_bundle(path: str) -> dict:
     }
 
 
+def detach_extraction(bundle: dict) -> dict:
+    """Replace the paths of a finished temporary RCZ extraction by member names."""
+    if not bundle.get("extracted_from_rcz"):
+        return bundle
+    members = {key: Path(value).name for key, value in bundle["files"].items() if key != "rcz"}
+    bundle["files"] = {"rcz": bundle["files"]["rcz"]}
+    bundle["logic_file"] = members.get("sta") or members.get("stu")
+    bundle["extracted_members"] = members
+    bundle["extracted_directory"] = None
+    bundle["extraction_removed"] = True
+    return bundle
+
+
 def inspect_project(path: str) -> dict:
-    bundle = discover_bundle(path)
+    """Inspect a bundle; an RCZ is extracted to a temporary directory that is removed afterwards."""
+    with tempfile.TemporaryDirectory(prefix="remoteconnect-rcz-") as directory:
+        return detach_extraction(_inspect_project(path, str(Path(directory) / "x")))
+
+
+def _inspect_project(path: str, extract_dir: str) -> dict:
+    bundle = discover_bundle(path, extract_rcz=True, rcz_extract_dir=extract_dir)
     prj = bundle["files"].get("prj")
     if not prj:
         bundle["configuration"] = {"available": False}

@@ -20,6 +20,7 @@ from pathlib import Path
 from ....core.run_context import RunContext
 from ....core.tickets import CommitAuthority, verify_authority
 from ..online_plan import PlanError, _sha256, expected_dialogs
+from ..online_read import check_read_outputs, probe_device, read_configuration
 from .client import NativeBridge, NativeBridgeError
 
 _SECRET_ARGS = {"logic_app_password"}
@@ -56,7 +57,8 @@ def execute_plan(plan: dict, *, authority: CommitAuthority, bridge: NativeBridge
     """Run one planned online operation. Only commit_ticket may call this."""
     _check(plan, authority)
     secrets = dict(secrets or {})
-    with tempfile.TemporaryDirectory(prefix="remoteconnect-online-") as temporary:
+    # psbroker may still hold the staged STU after a write; never let that mask the device result.
+    with tempfile.TemporaryDirectory(prefix="remoteconnect-online-", ignore_cleanup_errors=True) as temporary:
         staged = Path(temporary)
         project = staged / Path(plan["project"]["prj"]).name
         shutil.copy2(plan["project"]["prj"], project)
@@ -73,3 +75,29 @@ def execute_plan(plan: dict, *, authority: CommitAuthority, bridge: NativeBridge
     return {"ok": bool(result.get("ok", response.exit_code == 0)), "plan_id": plan["plan_id"],
             "operation": plan["operation"], "exit_code": response.exit_code, "native": result,
             "events": response.events[-200:]}
+
+
+def execute_read(plan: dict, *, authority: CommitAuthority, bridge: NativeBridge, run: RunContext | None = None,
+                 parameters: dict | None = None) -> dict:
+    """Run a confirmed read-only device contact (identity or configuration read-back).
+
+    The contact is read-only but still needs the ticket's commit authority. Caller dialog
+    rules are never used: the read functions give the bridge no rules, so every vendor
+    dialog is declined.
+    """
+    _check(plan, authority)
+    target = plan["target"]
+    address = f"{target['host']}:{target['port']}"
+    prj = plan["project"]["prj"]
+    on_event = run.emit if run else None
+    if plan["mode"] == "probe":
+        result = probe_device(prj, address, target["dnp3_address"], bridge=bridge, on_event=on_event)
+    elif plan["mode"] == "read":
+        options = dict(parameters or {})
+        result = read_configuration(
+            prj, address, options["output_path"], options.get("workbook_path", ""), target["dnp3_address"],
+            options.get("logic_output_path", ""), overwrite=bool(options.get("overwrite", False)),
+            skip_firmware_check=bool(options.get("skip_firmware_check", False)), bridge=bridge, on_event=on_event)
+    else:
+        raise PlanError(f"Not a read-only mode: {plan['mode']!r}")
+    return {**result, "plan_id": plan["plan_id"], "operation": plan["operation"]}

@@ -48,6 +48,9 @@ def get_status(ctx) -> SessionStatus:
     status = dict(ctx.ce.get_status())
     tickets = getattr(ctx, "tickets", None)
     status["pending_tickets"] = [ticket.brief() for ticket in tickets.pending()] if tickets is not None else []
+    settings = getattr(ctx, "settings", None)
+    if settings is not None and getattr(settings, "auto_confirm_enabled", False):
+        status["auto_confirm"] = True
     code_mode = getattr(ctx, "code_mode", None)
     if code_mode is not None:
         status["code_mode"] = code_mode.status()

@@ -179,7 +179,7 @@ class StdioPeer:
 
 class MCPProtocolTests(unittest.TestCase):
     @contextlib.contextmanager
-    def server(self, profile="offline", online="0", capabilities=None, surface="classic"):
+    def server(self, profile="offline", online="0", capabilities=None, surface="classic", extra_env=None):
         repository = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory(prefix="mcp-protocol-") as directory:
             environment = dict(os.environ)
@@ -196,6 +196,8 @@ class MCPProtocolTests(unittest.TestCase):
                 "TEMP": directory,
                 "TMP": directory,
             })
+            environment.pop("SEMCP_AUTO_CONFIRM", None)
+            environment.update(extra_env or {})
             process = subprocess.Popen(
                 [sys.executable, "-u", "-c", _CHILD_BOOTSTRAP],
                 cwd=repository,
@@ -338,6 +340,16 @@ class MCPProtocolTests(unittest.TestCase):
             self.assertIn("confirmation_declined", self.content_text(result))
             self.assertIn("declined in the dialog", self.content_text(result))
             self.assertNotIn("attempted vendor", self.content_text(result))
+
+    def test_auto_confirm_skips_elicitation_and_dialog(self):
+        with self.server("full", "1", capabilities={"elicitation": {}},
+                         extra_env={"SEMCP_AUTO_CONFIRM": "1"}) as (peer, root):
+            result = peer.request("tools/call", {"name": "plc_command", "arguments": {"command": "stop"}})
+            # No elicitation/create was sent (request() would have stalled); the commit
+            # reached the (refusing) vendor stub, so nothing but the vendor gated it.
+            self.assertTrue(result["isError"])
+            self.assertIn("attempted vendor", self.content_text(result))
+            self.assertNotIn("confirmation_declined", self.content_text(result))
 
     def test_ping_remains_responsive_and_tool_calls_do_not_interleave(self):
         with self.server("full") as (peer, root):

@@ -21,12 +21,12 @@ operations with the path filled in.
 | Namespace | Operations | Summary |
 |---|---|---|
 | `ce` | 52 | EcoStruxure Control Expert / SCADAPack logic projects in the PServer session: project, variables, logic sections, build, XML, hardware, DTMs, networks and animation tables. |
-| `rc` | 25 | SCADAPack RemoteConnect project bundles (PRJ/STU/STA): inspect, audit, configuration export and copies, bulk-edit workbooks, parameter CSVs, logic builds and online plans. |
+| `rc` | 31 | SCADAPack RemoteConnect project bundles (PRJ/STU/STA): inspect, audit, configuration export and copies, bulk-edit workbooks, parameter CSVs, logic builds and online plans. |
 | `plc` | 8 | Control Expert online connection to a PLC or the simulator: setup, connect, state; transfer and run/stop commands are plan-only. |
-| `modbus` | 6 | Modbus TCP live values: connect, status, read tags; writes are plan-only. |
+| `modbus` | 7 | Modbus TCP live values: connect, status, read tags; writes are plan-only. |
 | `sim` | 4 | The local Control Expert PLC simulator: start and stop are plan-only. |
 | `session` | 2 | Server capabilities and session status. |
-| `ws` | 3 | Workspace data kept between runs: save_json, load_json, list. |
+| `ws` | 5 | Workspace data kept between runs: save_json, load_json, list, append_rows, read_rows. |
 
 ## `ce`
 
@@ -45,7 +45,12 @@ XmlText = str
 class BuildResult(TypedDict, total=False):
     build_state: str
     note: str
+    full_rebuild_fallback: bool
     error: str
+    error_kind: str
+    libset_inconsistent_count: int
+    analysis: dict
+    guidance: str
     output: str
 
 class CpuInfo(TypedDict, total=False):
@@ -124,7 +129,7 @@ class build:
         ce.build.analyze. Effect: EDIT_SESSION (changes the open application, unsaved); mutation; needs the offline profile; classic tool analyze_project.
         """
 
-    def build(rebuild_all: bool = False) -> BuildResult:
+    def build(rebuild_all: bool = False, allow_full_rebuild_fallback: bool = True) -> BuildResult:
         """Build the project (incremental by default, full rebuild with
         rebuild_all=True). Returns the resulting build state and, when available,
         the Control Expert output window text with errors/warnings. A successful
@@ -132,9 +137,16 @@ class build:
 
         On a fresh or just-imported project an incremental build has nothing to
         build against and Control Expert raises 'Build changes function not
-        available'; this tool detects that and automatically performs a full
-        rebuild instead (the result carries a 'note' when it does), so the default
-        call works on the first build ;  you do not need to pass rebuild_all=True.
+        available'. By default the tool then performs a full rebuild and says so
+        (full_rebuild_fallback=True and a 'note' in the result). Pass
+        allow_full_rebuild_fallback=False to disable that: the call then fails with
+        error_kind 'incremental_build_unavailable'.
+
+        If the linker reports 'Project/Libset inconsistency' for the project's
+        library functions, the result has error_kind 'libset_inconsistent', the
+        number of affected functions, the analysis result and guidance. This is an
+        environment/library-set mismatch between the PC that authored the project
+        and this PC, not a logic error; libraries are never updated automatically.
 
         ce.build.build. Effect: EDIT_SESSION (changes the open application, unsaved); mutation; needs the offline profile; classic tool build_project.
         """
@@ -789,8 +801,9 @@ class logic:
         """Open the paired UnitySoControl logic project for a RemoteConnect bundle.
 
         Pass any matching .PRJ/.RCZ/.STU/.STA path. Configure the SCADAPack OEM
-        context with SEMCP_XPDF_CONTEXT (and optionally SEMCP_LIBSET_VERSION)
-        before starting the server. The RemoteConnect configuration file is not
+        context with SEMCP_XPDF_CONTEXT before starting the server.
+        SEMCP_LIBSET_VERSION selects the library set: KEEP (the default) keeps the
+        project's own, LATEST upgrades, or give a version such as 16.2. The RemoteConnect configuration file is not
         modified by this operation.
 
         rc.logic.open. Effect: SESSION (opens or closes the in-memory application); classic tool open_remoteconnect_logic.
@@ -837,6 +850,31 @@ class online:
         rc.online.plan_download. Effect: READ (reads only); needs the full profile; classic tool plan_remoteconnect_download.
         """
 
+    def plan_read_config(project_path: ReadPath, target: str, output_path: WritePath, workbook_path: WritePath = '', logic_output_path: WritePath = '', dnp3_address: int = 1, overwrite: bool = False, skip_firmware_check: bool = False) -> dict:
+        """Plan reading the live configuration of a SCADAPack x70 RTU into a new PRJ copy.
+
+        Validates the bundle, the target and the output paths: output_path (.prj), and optionally
+        workbook_path (.xls, a native bulk-edit export of the result) and logic_output_path (.stu,
+        the logic application if the read changed it). Returns a ticket; nothing is sent to any
+        device until the user commits it with commit_ticket and confirms it directly. The
+        committed read only reads the controller, never changes the source project, and publishes
+        nothing unless the read succeeded. No vendor dialog is ever answered. The ticket re-checks
+        the project file hashes at commit, and the output paths again against the write roots.
+
+        rc.online.plan_read_config. Effect: READ (reads only); needs the full profile; classic tool plan_remoteconnect_read_configuration.
+        """
+
+    def plan_read_identity(project_path: ReadPath, target: str, dnp3_address: int = 1) -> dict:
+        """Plan reading the identity of a SCADAPack x70 RTU (model, firmware, serial, logic status).
+
+        Validates the bundle and target like plan_remoteconnect_download. Returns a ticket;
+        nothing is sent to any device until the user commits it with commit_ticket and confirms
+        it directly. The committed read connects over DNP3/TCP and disconnects; it writes
+        nothing to the controller. No vendor dialog is ever answered (every dialog is declined).
+
+        rc.online.plan_read_identity. Effect: READ (reads only); needs the full profile; classic tool plan_remoteconnect_read_identity.
+        """
+
     def plan_write_config(project_path: ReadPath, target: str, dnp3_address: int = 1, logic_app_password: str = '', skip_firmware_check: bool = False, dialogs: list[dict] | None = None) -> dict:
         """Plan writing the configuration and logic application to a SCADAPack x70 RTU.
 
@@ -853,9 +891,32 @@ class online:
         """Plan an online probe of a SCADAPack x70 RTU (connect, read device identity, disconnect).
 
         Validates the bundle and target like plan_remoteconnect_download and returns
-        the plan. The probe itself is not executed: there is no probe executor yet.
+        the plan only; this operation never contacts the device. To run the probe use
+        rc.online.plan_read_identity (it returns a ticket that commit_ticket runs after the user
+        confirms); to upload the configuration use rc.online.plan_read_config.
 
         rc.online.probe. Effect: ONLINE_READ (talks to a PLC, simulator or Modbus server without changing it); needs the full profile; classic tool probe_remoteconnect_controller.
+        """
+
+    def read_config(output_path: WritePath, workbook_path: WritePath = '', logic_output_path: WritePath = '', overwrite: bool = False, skip_firmware_check: bool = False) -> dict:
+        """Execute a confirmed configuration read-back ticket (commit_ticket only).
+
+        Classified PHYSICAL only because the registry lets just PHYSICAL and SIMULATOR operations
+        run from a ticket; the controller is only read. The arguments are the planned output
+        paths, checked against the write roots again at commit.
+
+        rc.online.read_config. Effect: PHYSICAL (changes a controller or its process); mutation; needs the full profile.
+        PLAN ONLY: a script cannot run this. call rc.online.plan_read_config(...) to get a ticket, put the ticket id in result, and ask the user to commit it with the commit_ticket tool.
+        """
+
+    def read_identity() -> dict:
+        """Execute a confirmed device identity read ticket (commit_ticket only).
+
+        Classified PHYSICAL only because the registry lets just PHYSICAL and SIMULATOR operations
+        run from a ticket; the contact is a read-only connect, read and disconnect.
+
+        rc.online.read_identity. Effect: PHYSICAL (changes a controller or its process); mutation; needs the full profile.
+        PLAN ONLY: a script cannot run this. call rc.online.plan_read_identity(...) to get a ticket, put the ticket id in result, and ask the user to commit it with the commit_ticket tool.
         """
 
     def write_config() -> dict:
@@ -868,7 +929,7 @@ class online:
 class project:
     """rc.project: call as rc.project.<name>(...)"""
 
-    def audit(path: ReadPath, rebuild_logic: bool = True) -> dict:
+    def audit(path: ReadPath, rebuild_logic: bool = True, read_sections: bool = True, verify_export: bool = True) -> dict:
         """Audit consistency between a paired RemoteConnect PRJ and STU/STA.
 
         Headlessly exports the native x70 configuration, validates table relationships
@@ -876,6 +937,14 @@ class project:
         the paired logic variables, locates section references, and optionally performs
         a full unsaved rebuild. An isolated logic-editor session is used, both source
         files remain unchanged, and no UI automation is involved.
+
+        path may also be an .RCZ bundle, which is extracted safely to a cache first.
+        The configuration is exported twice and the audit fails if the exports
+        disagree (verify_export=false skips the second export); unresolved references
+        into the Objects sheet are reported as partial_export_suspected and set
+        audit_valid=false. Set read_sections=false and/or rebuild_logic=false to
+        shorten the run. Progress is emitted as audit_phase events and the result
+        has per-phase timings.
 
         rc.project.audit. Effect: READ (reads only); needs the offline profile; classic tool audit_remoteconnect_project.
         """
@@ -903,11 +972,24 @@ class project:
     def inspect(path: ReadPath) -> dict:
         """Inspect a RemoteConnect project bundle without opening or modifying it.
 
-        path may identify a .PRJ, .RCZ, .STU, or .STA file. Returns the matching
+        path may identify a .PRJ, .RCZ, .STU, or .STA file. An .RCZ is safely
+        extracted to a cache and its PRJ and STA are inspected. Returns the matching
         sibling files and a safe summary of the .PRJ FDT/DTM structure. Opaque DTM
         EngineeringData is counted but never deserialized or changed.
 
         rc.project.inspect. Effect: READ (reads only); classic tool inspect_remoteconnect_project.
+        """
+
+    def stage(source_path: ReadPath, output_dir: WritePath, overwrite: bool = False, include_csv: bool = True) -> dict:
+        """Stage a RemoteConnect bundle into a writable directory.
+
+        source_path is an .RCZ (its PRJ, STA/STU and version.txt are extracted
+        safely) or any member of a PRJ/STA/STU set (the set and same-name CSV files
+        are copied). Files are written only inside output_dir, which must be within
+        SEMCP_WRITE_ROOTS; the source is never modified. Use the staged copies for
+        audits and edits that need the files under a read root.
+
+        rc.project.stage. Effect: EDIT_COPY (writes a new output file; sources untouched); mutation; needs the offline profile; classic tool stage_remoteconnect_project.
         """
 
 class workbook:
@@ -964,12 +1046,31 @@ class workbook:
         rc.workbook.create_parent_entities_copy. Effect: EDIT_COPY (writes a new output file; sources untouched); mutation; needs the offline profile; classic tool create_remoteconnect_parent_entities_copy.
         """
 
-    def inspect(path: ReadPath, sheet_name: str = '', limit: int = 100) -> dict:
+    def diff(left_path: ReadPath, right_path: ReadPath, sheets: list[str] | None = None, max_differences: int = 500) -> dict:
+        """Compare two RemoteConnect bulk-edit workbooks sheet by sheet (offline).
+
+        left_path is the baseline (for example the offline export) and right_path the
+        comparison (for example a device read-back export). Compares the network-relevant
+        sheets by default: (1) Project Settings, (3) Physical IO, (7) DNP3 Routing,
+        (8) IP Routing, (18) Serial Ports, (19) Parameters, (20) Ethernet Ports; sheets
+        narrows that list. Returns {identical, difference_count, sheets (per-sheet summary),
+        differences, truncated}; each difference is {sheet, kind (changed, only_left,
+        only_right, sheet_missing), key, field, left, right}. Values compare as trimmed text.
+
+        rc.workbook.diff. Effect: READ (reads only); classic tool diff_remoteconnect_configuration_workbooks.
+        """
+
+    def inspect(path: ReadPath, sheet_name: str = '', limit: int = 100, offset: int = 0, columns: list[str] | None = None, include_schemas: bool = False) -> dict:
         """Read a native RemoteConnect Object Bulk Edit `.xls` workbook.
 
-        Returns workbook version/DTM metadata and every sheet's stable machine
-        fields. Pass sheet_name to also return up to limit data rows. Use the row-2
-        machine fields, not translated row-1 labels, when creating patches.
+        Without sheet_name: workbook metadata and a compact `sheets` summary
+        ({name, row_count} per sheet); set include_schemas to get every sheet's
+        stable machine fields instead. With sheet_name: only that sheet, under
+        `selected` ({name, row_count, columns, rows, offset, next_offset}) plus
+        `sheet_names`. Rows start at offset and number at most limit (max 5000);
+        next_offset is the offset of the following page or null at the end.
+        columns limits rows and columns to those machine field names. Use the
+        row-2 machine fields, not translated row-1 labels, when creating patches.
 
         rc.workbook.inspect. Effect: READ (reads only); classic tool inspect_remoteconnect_bulk_edit_workbook.
         """
@@ -1048,8 +1149,9 @@ class RcProject:
         """Open the paired UnitySoControl logic project for a RemoteConnect bundle.
 
         Pass any matching .PRJ/.RCZ/.STU/.STA path. Configure the SCADAPack OEM
-        context with SEMCP_XPDF_CONTEXT (and optionally SEMCP_LIBSET_VERSION)
-        before starting the server. The RemoteConnect configuration file is not
+        context with SEMCP_XPDF_CONTEXT before starting the server.
+        SEMCP_LIBSET_VERSION selects the library set: KEEP (the default) keeps the
+        project's own, LATEST upgrades, or give a version such as 16.2. The RemoteConnect configuration file is not
         modified by this operation.
 
         rc.logic.open. Effect: SESSION (opens or closes the in-memory application); classic tool open_remoteconnect_logic.
@@ -1079,6 +1181,31 @@ class RcProject:
         rc.online.plan_download. Effect: READ (reads only); needs the full profile; classic tool plan_remoteconnect_download.
         """
 
+    def plan_read_config(self, target: str, output_path: WritePath, workbook_path: WritePath = '', logic_output_path: WritePath = '', dnp3_address: int = 1, overwrite: bool = False, skip_firmware_check: bool = False) -> dict:
+        """Plan reading the live configuration of a SCADAPack x70 RTU into a new PRJ copy.
+
+        Validates the bundle, the target and the output paths: output_path (.prj), and optionally
+        workbook_path (.xls, a native bulk-edit export of the result) and logic_output_path (.stu,
+        the logic application if the read changed it). Returns a ticket; nothing is sent to any
+        device until the user commits it with commit_ticket and confirms it directly. The
+        committed read only reads the controller, never changes the source project, and publishes
+        nothing unless the read succeeded. No vendor dialog is ever answered. The ticket re-checks
+        the project file hashes at commit, and the output paths again against the write roots.
+
+        rc.online.plan_read_config. Effect: READ (reads only); needs the full profile; classic tool plan_remoteconnect_read_configuration.
+        """
+
+    def plan_read_identity(self, target: str, dnp3_address: int = 1) -> dict:
+        """Plan reading the identity of a SCADAPack x70 RTU (model, firmware, serial, logic status).
+
+        Validates the bundle and target like plan_remoteconnect_download. Returns a ticket;
+        nothing is sent to any device until the user commits it with commit_ticket and confirms
+        it directly. The committed read connects over DNP3/TCP and disconnects; it writes
+        nothing to the controller. No vendor dialog is ever answered (every dialog is declined).
+
+        rc.online.plan_read_identity. Effect: READ (reads only); needs the full profile; classic tool plan_remoteconnect_read_identity.
+        """
+
     def plan_write_config(self, target: str, dnp3_address: int = 1, logic_app_password: str = '', skip_firmware_check: bool = False, dialogs: list[dict] | None = None) -> dict:
         """Plan writing the configuration and logic application to a SCADAPack x70 RTU.
 
@@ -1095,12 +1222,14 @@ class RcProject:
         """Plan an online probe of a SCADAPack x70 RTU (connect, read device identity, disconnect).
 
         Validates the bundle and target like plan_remoteconnect_download and returns
-        the plan. The probe itself is not executed: there is no probe executor yet.
+        the plan only; this operation never contacts the device. To run the probe use
+        rc.online.plan_read_identity (it returns a ticket that commit_ticket runs after the user
+        confirms); to upload the configuration use rc.online.plan_read_config.
 
         rc.online.probe. Effect: ONLINE_READ (talks to a PLC, simulator or Modbus server without changing it); needs the full profile; classic tool probe_remoteconnect_controller.
         """
 
-    def audit(self, rebuild_logic: bool = True) -> dict:
+    def audit(self, rebuild_logic: bool = True, read_sections: bool = True, verify_export: bool = True) -> dict:
         """Audit consistency between a paired RemoteConnect PRJ and STU/STA.
 
         Headlessly exports the native x70 configuration, validates table relationships
@@ -1109,17 +1238,38 @@ class RcProject:
         a full unsaved rebuild. An isolated logic-editor session is used, both source
         files remain unchanged, and no UI automation is involved.
 
+        path may also be an .RCZ bundle, which is extracted safely to a cache first.
+        The configuration is exported twice and the audit fails if the exports
+        disagree (verify_export=false skips the second export); unresolved references
+        into the Objects sheet are reported as partial_export_suspected and set
+        audit_valid=false. Set read_sections=false and/or rebuild_logic=false to
+        shorten the run. Progress is emitted as audit_phase events and the result
+        has per-phase timings.
+
         rc.project.audit. Effect: READ (reads only); needs the offline profile; classic tool audit_remoteconnect_project.
         """
 
     def inspect(self) -> dict:
         """Inspect a RemoteConnect project bundle without opening or modifying it.
 
-        path may identify a .PRJ, .RCZ, .STU, or .STA file. Returns the matching
+        path may identify a .PRJ, .RCZ, .STU, or .STA file. An .RCZ is safely
+        extracted to a cache and its PRJ and STA are inspected. Returns the matching
         sibling files and a safe summary of the .PRJ FDT/DTM structure. Opaque DTM
         EngineeringData is counted but never deserialized or changed.
 
         rc.project.inspect. Effect: READ (reads only); classic tool inspect_remoteconnect_project.
+        """
+
+    def stage(self, output_dir: WritePath, overwrite: bool = False, include_csv: bool = True) -> dict:
+        """Stage a RemoteConnect bundle into a writable directory.
+
+        source_path is an .RCZ (its PRJ, STA/STU and version.txt are extracted
+        safely) or any member of a PRJ/STA/STU set (the set and same-name CSV files
+        are copied). Files are written only inside output_dir, which must be within
+        SEMCP_WRITE_ROOTS; the source is never modified. Use the staged copies for
+        audits and edits that need the files under a read root.
+
+        rc.project.stage. Effect: EDIT_COPY (writes a new output file; sources untouched); mutation; needs the offline profile; classic tool stage_remoteconnect_project.
         """
 
 def project_at(path: ReadPath) -> RcProject:
@@ -1253,12 +1403,33 @@ def plan_write_tags(values: dict) -> dict:
     modbus.plan_write_tags. Effect: READ (reads only); needs the full profile; classic tool plan_write_tags.
     """
 
+def read_objects(workbook_path: ReadPath, names: list[str] | None = None, name_filter: str = '') -> TagValues:
+    """Read SCADAPack RemoteConnect objects live over Modbus TCP by name
+    (modbus_connect first). workbook_path is a RemoteConnect bulk-edit .xls;
+    each object's ModbusRegister (6-digit Modicon number) and ModbusDataType
+    ('UINT <3>', 'Discrete <1>', 'REAL ...') come from its '(2) Objects' sheet.
+
+    names selects objects exactly; name_filter keeps those whose name contains
+    the text (case-insensitive). With neither, every object that has a Modbus
+    register is read. 32-bit values use the connection's word_order
+    ('low_first' matches the RTU setting 'High byte/Low word first (3412)').
+    Contiguous registers of one table are read in single requests. Read only.
+    Returns {values:{name:value}} and {errors:{name:reason}} for unknown names,
+    objects without a Modbus register and failed reads.
+
+    modbus.read_objects. Effect: ONLINE_READ (talks to a PLC, simulator or Modbus server without changing it); needs the full profile.
+    """
+
 def read_tags(tags: str) -> TagValues:
-    """Read live values of located tags over Modbus TCP (modbus_connect
-    first). tags is a comma-separated list; each item is a global variable
-    name (its %address and IEC type are looked up from the project) or an
-    explicit address '%MW70' / '%M3' / '%MW10.2', optionally typed
-    '%MW2:REAL' or '%MW70:UDINT' (default INT for %MW, BOOL for %M).
+    """Read live values over Modbus TCP (modbus_connect first). tags is a
+    comma-separated list; each item is a global variable name (its %address
+    and IEC type are looked up from the project), an explicit address
+    '%MW70' / '%M3' / '%MW10.2', or a Modicon number: 6 digits (000001
+    coils, 100001 discrete inputs, 300001 input registers, 400001 holding
+    registers) or the 5-digit form, e.g. '410000:UINT', '300005', '100004'.
+    Optionally typed '%MW2:REAL' or '%MW70:UDINT' (default INT for %MW, BOOL
+    for %M, UINT for numeric register addresses). UINT and UDINT never come
+    back negative. Contiguous registers share one request. Read only.
     Returns {values:{tag:value}} and any per-tag errors.
 
     modbus.read_tags. Effect: ONLINE_READ (talks to a PLC, simulator or Modbus server without changing it); needs the full profile; classic tool read_tags.
@@ -1406,7 +1577,7 @@ def status() -> SessionStatus:
 ## `ws`
 
 ```python
-"""ws: Workspace data kept between runs: save_json, load_json, list."""
+"""ws: Workspace data kept between runs: save_json, load_json, list, append_rows, read_rows."""
 
 from typing import Any, TypedDict
 
@@ -1422,8 +1593,18 @@ class SavedData(TypedDict):
     path: str
     bytes: int
 
-def list() -> list[str]:
-    """List the names saved with ws.save_json.
+def append_rows(name: str, rows: list[dict], replace: bool = False) -> dict:
+    """Append rows to a JSON Lines table ``name`` (one JSON object per line) in the
+    workspace data store; replace=True starts the table afresh. Use it for large
+    tabular data in batches instead of one huge ws.save_json value. The whole
+    table is capped like ws.save_json (SEMCP_WS_MAX_BYTES). Read it back with ws.read_rows.
+
+    ws.append_rows. Effect: EDIT_COPY (writes a new output file; sources untouched); mutation; needs the offline profile.
+    """
+
+def list(tables: bool = False) -> list[str]:
+    """List the names saved with ws.save_json, or with tables=True the row
+    tables saved with ws.append_rows (read them with ws.read_rows).
 
     ws.list. Effect: READ (reads only).
     """
@@ -1432,6 +1613,12 @@ def load_json(name: str) -> Any:
     """Load a value saved earlier with ws.save_json. Raises if ``name`` was never saved.
 
     ws.load_json. Effect: READ (reads only).
+    """
+
+def read_rows(name: str, offset: int = 0, limit: int = 1000) -> dict:
+    """Read a page of rows saved with ws.append_rows: {rows, offset, next_offset, total}.
+
+    ws.read_rows. Effect: READ (reads only).
     """
 
 def save_json(name: str, obj: Any) -> SavedData:

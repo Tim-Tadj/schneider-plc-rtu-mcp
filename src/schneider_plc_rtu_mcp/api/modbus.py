@@ -6,10 +6,14 @@ ticket; ``plan_write_tags`` validates and resolves the tags and returns it.
 
 from __future__ import annotations
 
+import re
+
+from ..core.paths import ReadPath
 from ..core.registry import Effect, operation
 from .models import TagValues
 from ..core.tickets import TicketRequest
 from ..fieldbus.modbus import ModbusError, parse_address
+from ..products.remoteconnect.workbook import BulkEditError, read_modbus_objects
 from .context import OperationContext
 
 
@@ -22,10 +26,16 @@ def _default_type_for(address: str) -> str:
     return "BOOL" if family in ("M", "MX") else "INT"
 
 
-def _build_tag_plan(ctx: OperationContext, specs: list[str]) -> list[list]:
+_NUMERIC_SPEC = re.compile(r"^\d{5,6}(\.\d{1,2})?(:.*)?$")
+
+
+def _build_tag_plan(ctx: OperationContext, specs: list[str], allow_numeric: bool = False) -> list[list]:
     """Turn tag specs into [label, address, type] rows. Each spec is a global
     variable name (address+type resolved from the project) or an explicit
-    address with optional ':TYPE' (e.g. '%MW2:REAL', '%MW70:UDINT', '%M3')."""
+    address with optional ':TYPE' (e.g. '%MW2:REAL', '%MW70:UDINT', '%M3').
+    With allow_numeric (reads only) 5/6-digit Modicon numbers such as
+    '410000:UINT' are explicit addresses too; their type is left blank so the
+    reader applies its unsigned default."""
     plan: list[list] = []
     names: list[str] = []
     for spec in specs:
@@ -35,6 +45,9 @@ def _build_tag_plan(ctx: OperationContext, specs: list[str]) -> list[list]:
         if spec.startswith("%"):
             addr, _, typ = spec.partition(":")
             plan.append([spec, addr.strip(), typ.strip() or _default_type_for(addr.strip())])
+        elif allow_numeric and _NUMERIC_SPEC.match(spec):
+            addr, _, typ = spec.partition(":")
+            plan.append([spec, addr.strip(), typ.strip()])
         else:
             names.append(spec)
             plan.append([spec, None, None])
@@ -76,23 +89,73 @@ def modbus_status(ctx) -> dict:
 
 @operation("modbus.read_tags", Effect.ONLINE_READ, tool="read_tags")
 def read_tags(ctx, tags: str) -> TagValues:
-    """Read live values of located tags over Modbus TCP (modbus_connect
-    first). tags is a comma-separated list; each item is a global variable
-    name (its %address and IEC type are looked up from the project) or an
-    explicit address '%MW70' / '%M3' / '%MW10.2', optionally typed
-    '%MW2:REAL' or '%MW70:UDINT' (default INT for %MW, BOOL for %M).
+    """Read live values over Modbus TCP (modbus_connect first). tags is a
+    comma-separated list; each item is a global variable name (its %address
+    and IEC type are looked up from the project), an explicit address
+    '%MW70' / '%M3' / '%MW10.2', or a Modicon number: 6 digits (000001
+    coils, 100001 discrete inputs, 300001 input registers, 400001 holding
+    registers) or the 5-digit form, e.g. '410000:UINT', '300005', '100004'.
+    Optionally typed '%MW2:REAL' or '%MW70:UDINT' (default INT for %MW, BOOL
+    for %M, UINT for numeric register addresses). UINT and UDINT never come
+    back negative. Contiguous registers share one request. Read only.
     Returns {values:{tag:value}} and any per-tag errors."""
-    plan = _build_tag_plan(ctx, tags.split(","))
-    values, errors = {}, {}
+    plan = _build_tag_plan(ctx, tags.split(","), allow_numeric=True)
+    errors: dict = {}
+    specs = []
     for label, addr, typ in plan:
         if not addr:
             errors[label] = "no located %M/%MW address (unknown name or unlocated tag)"
-            continue
-        try:
-            values[label] = ctx.mb.read_one(addr, typ)
-        except ModbusError as exc:
-            errors[label] = str(exc)
-    out: dict = {"values": values}
+        else:
+            specs.append((label, addr, typ))
+    values, read_errors = ctx.mb.read_many(specs) if specs else ({}, {})
+    errors.update(read_errors)
+    out: dict = {"values": {label: values[label] for label, _, _ in plan if label in values}}
+    if errors:
+        out["errors"] = errors
+    return out
+
+
+@operation("modbus.read_objects", Effect.ONLINE_READ, classic=False)
+def read_objects(ctx, workbook_path: ReadPath, names: list[str] | None = None, name_filter: str = "") -> TagValues:
+    """Read SCADAPack RemoteConnect objects live over Modbus TCP by name
+    (modbus_connect first). workbook_path is a RemoteConnect bulk-edit .xls;
+    each object's ModbusRegister (6-digit Modicon number) and ModbusDataType
+    ('UINT <3>', 'Discrete <1>', 'REAL ...') come from its '(2) Objects' sheet.
+
+    names selects objects exactly; name_filter keeps those whose name contains
+    the text (case-insensitive). With neither, every object that has a Modbus
+    register is read. 32-bit values use the connection's word_order
+    ('low_first' matches the RTU setting 'High byte/Low word first (3412)').
+    Contiguous registers of one table are read in single requests. Read only.
+    Returns {values:{name:value}} and {errors:{name:reason}} for unknown names,
+    objects without a Modbus register and failed reads."""
+    try:
+        objects = read_modbus_objects(workbook_path)
+    except BulkEditError as exc:
+        raise ValueError(str(exc)) from exc
+    by_name = {row["name"]: row for row in objects}
+    errors: dict = {}
+    if names:
+        chosen = []
+        for name in dict.fromkeys(str(n).strip() for n in names if str(n).strip()):
+            if name in by_name:
+                chosen.append(by_name[name])
+            else:
+                errors[name] = "no object with this name in the workbook"
+    else:
+        chosen = list(by_name.values())
+    if name_filter:
+        needle = name_filter.lower()
+        chosen = [row for row in chosen if needle in row["name"].lower()]
+    specs = []
+    for row in chosen:
+        if row["register"]:
+            specs.append((row["name"], row["register"], row["type"]))
+        else:
+            errors[row["name"]] = "object has no ModbusRegister"
+    values, read_errors = ctx.mb.read_many(specs) if specs else ({}, {})
+    errors.update(read_errors)
+    out: dict = {"values": {spec[0]: values[spec[0]] for spec in specs if spec[0] in values}}
     if errors:
         out["errors"] = errors
     return out

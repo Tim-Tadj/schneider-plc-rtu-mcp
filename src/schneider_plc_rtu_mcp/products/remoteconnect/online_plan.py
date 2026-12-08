@@ -32,6 +32,10 @@ _PARAMETER = re.compile(r"^[A-Za-z0-9_.\-\[\]]{1,128}$")
 OPERATIONS = {
     "probe": {"operation": "rc.online.probe", "effect": "online_read", "verb": "online", "mode": "probe", "timeout_s": 240},
     "download": {"operation": "rc.online.download", "effect": "physical", "verb": "online", "mode": "download", "timeout_s": 1200},
+    # Read-only device contact, but ticketed: the executors are PHYSICAL operations (the registry
+    # only lets PHYSICAL or SIMULATOR operations name a planner).
+    "read_identity": {"operation": "rc.online.read_identity", "effect": "physical", "verb": "online", "mode": "probe", "timeout_s": 240},
+    "read_config": {"operation": "rc.online.read_config", "effect": "physical", "verb": "online", "mode": "read", "timeout_s": 2400},
     "write_config": {"operation": "rc.online.write_config", "effect": "physical", "verb": "online", "mode": "write", "timeout_s": 2400},
     "comm_set": {"operation": "rc.online.comm_set", "effect": "physical", "verb": "comm", "mode": None, "timeout_s": 300},
 }

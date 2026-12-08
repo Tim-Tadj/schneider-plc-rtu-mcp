@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import re
 import shutil
 import tempfile
+import time
 from pathlib import Path
 
 from ...pserver.session import ControlExpertBridge
@@ -16,8 +18,8 @@ from .workbook import (
     inspect_relationships,
     inspect_workbook,
 )
-from .native.client import export_configuration
-from .bundle import discover_bundle
+from .native.client import export_configuration, sheet_row_counts
+from .bundle import detach_extraction, discover_bundle
 from .logic_archive import STA_ARCHIVES
 from ...core.xml_safe import parse_xml_bytes
 
@@ -278,6 +280,7 @@ def compare_configuration_logic(
     sections: list[dict],
     *,
     type_definitions: dict | None = None,
+    sections_read: bool = True,
 ) -> dict:
     """Resolve object paths against native declarations, checking every index
     and member before comparing the terminal type. Unknown definitions make
@@ -369,7 +372,7 @@ def compare_configuration_logic(
             item["verification"] = "verified"
         if references:
             referenced += 1
-        elif resolution["status"] == "resolved" and not base_references:
+        elif sections_read and resolution["status"] == "resolved" and not base_references:
             warnings.append({"kind": "object_not_referenced_in_logic", "object": name})
         if base_references:
             base_referenced += 1
@@ -394,15 +397,126 @@ def compare_configuration_logic(
         "unverified_objects": unverified,
         "unverified_object_variables": len(unverified),
         "verification_complete": not unverified,
-        "reference_validation": "Lexical source occurrences; a base-only occurrence does not establish individual element or member use",
+        "sections_read": sections_read,
+        "reference_validation": "Section reads were skipped; no reference evidence" if not sections_read else "Lexical source occurrences; a base-only occurrence does not establish individual element or member use",
         "ok": not errors and not unverified,
     }
 
 
-def audit_remoteconnect_bundle(path: str, *, rebuild_logic: bool = True, settings=None, bridge=None,
-                               on_event=None) -> dict:
-    """Audit a PRJ/STU pair without modifying either source file."""
-    bundle = discover_bundle(path)
+class ExportInconsistentError(ValueError):
+    """Two exports of the same unchanged project disagreed."""
+
+
+def compare_export_counts(first: dict[str, int], second: dict[str, int]) -> list[dict]:
+    """Differences between the per-sheet row counts of two exports (empty when equal)."""
+    differences = []
+    for name in sorted(set(first) | set(second)):
+        if first.get(name) != second.get(name):
+            differences.append({"sheet": name, "first": first.get(name), "second": second.get(name)})
+    return differences
+
+
+# Dangling browser references need at least this many rows and this share of the
+# browser rows before they count as evidence of a truncated export.
+PARTIAL_EXPORT_MIN_DANGLING = 5
+PARTIAL_EXPORT_MIN_SHARE = 0.05
+EXPORT_COMPLETENESS_NOTE = (
+    "Completeness evidence is indirect: the bridge waits for the DTM to settle, exports until two "
+    "consecutive exports have the same length, and the audit compares two separate exports and "
+    "checks that browser references resolve. A DTM that stays half-loaded identically across all of "
+    "these would not be detected, because the DTM exposes no independent object count."
+)
+
+
+def partial_export_errors(relationships: dict) -> list[dict]:
+    """Errors when dangling browser references suggest a truncated export.
+
+    A native export taken before the DTM finished loading keeps its dependent
+    sheets but loses Objects rows, leaving Browser Objects pointing at missing
+    objects. Only the browser relationships count, and only when more than a
+    small number and share of the browser rows are dangling; a stale legacy
+    data log field or a nullable object reference is an ordinary finding.
+    """
+    by_name = {item.get("name"): item for item in relationships.get("relationships", [])}
+    issues = [
+        issue for issue in relationships.get("issues", [])
+        if issue.get("kind") == "unresolved_reference"
+        and issue.get("relationship") in {"browser_object", "browser_object_name"}
+    ]
+    browser = by_name.get("browser_object", {})
+    dangling = max(int(browser.get("unresolved", 0)), len(issues))
+    checked = int(browser.get("checked", 0))
+    if dangling < PARTIAL_EXPORT_MIN_DANGLING or (checked and dangling / checked < PARTIAL_EXPORT_MIN_SHARE):
+        return []
+    return [{
+        "kind": "partial_export_suspected",
+        "message": (
+            f"{dangling} Browser Objects reference Objects rows that are missing from the export. "
+            "The native export may be truncated, so the audit is not valid. Re-run it; if this "
+            "persists, investigate the project."
+        ),
+        "unresolved_references": dangling,
+        "browser_rows_checked": checked,
+        "examples": issues[:5],
+    }]
+
+
+class _Phases:
+    """Phase progress events and per-phase wall-clock timings."""
+
+    def __init__(self, on_event=None, clock=time.monotonic):
+        self.on_event = on_event
+        self.clock = clock
+        self.timings: dict[str, float] = {}
+        self.started = clock()
+
+    def emit(self, **event) -> None:
+        if self.on_event is not None:
+            try:
+                self.on_event({"type": "audit_phase", **event})
+            except Exception:
+                pass
+
+    @contextlib.contextmanager
+    def phase(self, name: str):
+        begun = self.clock()
+        self.emit(phase=name, status="started")
+        try:
+            yield
+        except BaseException:
+            self.timings[name] = round(self.clock() - begun, 3)
+            self.emit(phase=name, status="failed", elapsed_s=self.timings[name])
+            raise
+        self.timings[name] = round(self.clock() - begun, 3)
+        self.emit(phase=name, status="finished", elapsed_s=self.timings[name])
+
+    def skipped(self, name: str) -> None:
+        self.emit(phase=name, status="skipped")
+
+    def total(self) -> float:
+        return round(self.clock() - self.started, 3)
+
+
+def audit_remoteconnect_bundle(path: str, **options) -> dict:
+    """Audit a PRJ/STU pair, or an RCZ extracted to a temporary directory removed afterwards."""
+    with tempfile.TemporaryDirectory(prefix="remoteconnect-rcz-") as directory:
+        report = _audit_bundle(path, rcz_extract_dir=str(Path(directory) / "x"), **options)
+    detach_extraction(report["bundle"])
+    return report
+
+
+def _audit_bundle(path: str, *, rebuild_logic: bool = True, settings=None, bridge=None,
+                  on_event=None, read_sections: bool = True, verify_export: bool = True,
+                  rcz_extract_dir: str | None = None, clock=time.monotonic) -> dict:
+    """Audit a PRJ/STU pair (or an RCZ, extracted safely) without modifying the sources.
+
+    ``read_sections`` and ``rebuild_logic`` can be switched off to shorten the run;
+    ``verify_export`` exports the configuration twice and fails if the two
+    exports disagree. Phase events (``audit_phase``) go to ``on_event`` and the
+    result carries per-phase ``timings``.
+    """
+    phases = _Phases(on_event, clock)
+    bundle = discover_bundle(path, extract_rcz=True, rcz_extract_dir=rcz_extract_dir)
     prj = bundle["files"].get("prj")
     logic_path = bundle.get("logic_file")
     if not prj or not logic_path:
@@ -411,10 +525,33 @@ def audit_remoteconnect_bundle(path: str, *, rebuild_logic: bool = True, setting
 
     with tempfile.TemporaryDirectory(prefix="remoteconnect-audit-") as directory:
         workbook_path = Path(directory) / "configuration.xls"
-        native_export = export_configuration(prj, str(workbook_path), bridge=bridge, on_event=on_event)
-        workbook = inspect_workbook(str(workbook_path), limit=0)
-        relationships = inspect_relationships(str(workbook_path))
-        semantics = configuration_semantics(str(workbook_path))
+        with phases.phase("export"):
+            native_export = export_configuration(prj, str(workbook_path), bridge=bridge, on_event=on_event)
+            workbook = inspect_workbook(str(workbook_path), limit=0)
+        export_counts = native_export.get("sheet_row_counts") or sheet_row_counts(workbook)
+        export_verification: dict = {"performed": False}
+        if verify_export:
+            with phases.phase("export_verify"):
+                second_path = Path(directory) / "configuration-verify.xls"
+                second = export_configuration(prj, str(second_path), bridge=bridge, on_event=on_event)
+                second_counts = second.get("sheet_row_counts") or sheet_row_counts(
+                    inspect_workbook(str(second_path), limit=0))
+                differences = compare_export_counts(export_counts, second_counts)
+                if differences:
+                    raise ExportInconsistentError(
+                        "Two native exports of the same unchanged project disagree "
+                        f"({len(differences)} sheet(s) differ, for example {differences[0]}); "
+                        "the export is unreliable and the audit was stopped."
+                    )
+                export_verification = {
+                    "performed": True,
+                    "sheet_row_counts_match": True,
+                    "byte_identical": native_export.get("export_sha256") == second.get("export_sha256"),
+                }
+        with phases.phase("relationships"):
+            relationships = inspect_relationships(str(workbook_path))
+            semantics = configuration_semantics(str(workbook_path))
+        export_errors = partial_export_errors(relationships)
 
         editor_errors: list[dict] = []
         for log_name, _location in semantics["data_logs"]:
@@ -430,40 +567,54 @@ def audit_remoteconnect_bundle(path: str, *, rebuild_logic: bool = True, setting
         # Use an isolated bridge so an MCP client's existing editor session is untouched.
         logic = ControlExpertBridge(settings=settings, sta_archives=STA_ARCHIVES)
         try:
-            staged_logic = Path(directory) / Path(logic_path).name
-            shutil.copy2(logic_path, staged_logic)
-            opened = logic.open_project(str(staged_logic))
-            variables = logic.list_variables(None, 100_000)
+            with phases.phase("logic_open"):
+                staged_logic = Path(directory) / Path(logic_path).name
+                shutil.copy2(logic_path, staged_logic)
+                opened = logic.open_project(str(staged_logic))
+                variables = logic.list_variables(None, 100_000)
             type_export_errors = []
             definitions = {}
-            try:
-                native_variables = logic.export_xml("variables", None, None)
-                if "xml" in native_variables:
-                    variable_xml = native_variables["xml"]
-                else:
-                    with Path(native_variables["file"]).open("rb") as stream:
-                        variable_bytes = stream.read(128 * 1024 * 1024 + 1)
-                    if len(variable_bytes) > 128 * 1024 * 1024:
-                        raise ValueError("Native variable XML exceeds the inspection limit")
-                    variable_xml = variable_bytes.decode("utf-8-sig")
-                definitions = parse_native_logic_definitions(variable_xml)
-            except Exception as exc:
-                type_export_errors.append({"kind": "native_type_definitions_unavailable", "message": str(exc)})
+            with phases.phase("type_definitions"):
+                try:
+                    native_variables = logic.export_xml("variables", None, None)
+                    if "xml" in native_variables:
+                        variable_xml = native_variables["xml"]
+                    else:
+                        with Path(native_variables["file"]).open("rb") as stream:
+                            variable_bytes = stream.read(128 * 1024 * 1024 + 1)
+                        if len(variable_bytes) > 128 * 1024 * 1024:
+                            raise ValueError("Native variable XML exceeds the inspection limit")
+                        variable_xml = variable_bytes.decode("utf-8-sig")
+                    definitions = parse_native_logic_definitions(variable_xml)
+                except Exception as exc:
+                    type_export_errors.append({"kind": "native_type_definitions_unavailable", "message": str(exc)})
             structure = logic.get_project_structure()
             sections = []
             section_errors = []
-            for task in structure.get("tasks", []):
-                for section in task.get("sections", []):
-                    try:
-                        sections.append(logic.read_section(task["name"], section["name"]))
-                    except Exception as exc:
-                        section_errors.append({
-                            "kind": "section_read_failed",
-                            "task": task["name"],
-                            "section": section["name"],
-                            "message": str(exc),
-                        })
-            build = logic.build_project(True) if rebuild_logic else {"attempted": False}
+            if read_sections:
+                targets = [(task["name"], section["name"])
+                           for task in structure.get("tasks", []) for section in task.get("sections", [])]
+                with phases.phase("sections"):
+                    for number, (task_name, section_name) in enumerate(targets, 1):
+                        try:
+                            sections.append(logic.read_section(task_name, section_name))
+                        except Exception as exc:
+                            section_errors.append({
+                                "kind": "section_read_failed",
+                                "task": task_name,
+                                "section": section_name,
+                                "message": str(exc),
+                            })
+                        if number % 10 == 0 or number == len(targets):
+                            phases.emit(phase="sections", status="progress", done=number, total=len(targets))
+            else:
+                phases.skipped("sections")
+            if rebuild_logic:
+                with phases.phase("rebuild"):
+                    build = logic.build_project(True)
+            else:
+                phases.skipped("rebuild")
+                build = {"attempted": False}
         finally:
             try:
                 logic.close_project(False)
@@ -471,9 +622,10 @@ def audit_remoteconnect_bundle(path: str, *, rebuild_logic: bool = True, setting
                 logic.shutdown()
 
     comparison = compare_configuration_logic(
-        semantics["objects"], variables["variables"], sections, type_definitions=definitions
+        semantics["objects"], variables["variables"], sections, type_definitions=definitions,
+        sections_read=read_sections,
     )
-    errors = [*editor_errors, *section_errors, *comparison["errors"]]
+    errors = [*export_errors, *editor_errors, *section_errors, *comparison["errors"]]
     source_hashes_after = {source: _file_sha256(source) for source in source_hashes_before}
     changed_sources = [source for source, digest in source_hashes_before.items() if source_hashes_after[source] != digest]
     if changed_sources:
@@ -497,7 +649,15 @@ def audit_remoteconnect_bundle(path: str, *, rebuild_logic: bool = True, setting
         "native_export": {
             "ok": native_export["ok"],
             "sheet_count": len(workbook["sheets"]),
+            "sheet_row_counts": export_counts,
+            "attempts": (native_export.get("native") or {}).get("export_attempts"),
+            "verification": export_verification,
+            "valid": not export_errors,
+            "completeness_note": EXPORT_COMPLETENESS_NOTE,
         },
+        "timings": {**phases.timings, "total": phases.total()},
+        "options": {"read_sections": read_sections, "rebuild_logic": rebuild_logic, "verify_export": verify_export},
+        "skipped": [name for name, ran in (("sections", read_sections), ("rebuild", rebuild_logic)) if not ran],
         "configuration": {
             "object_count": len(semantics["objects"]),
             "data_log_count": len(semantics["data_logs"]),
@@ -521,6 +681,7 @@ def audit_remoteconnect_bundle(path: str, *, rebuild_logic: bool = True, setting
         "warnings": [*comparison["warnings"], *type_export_errors],
         "error_count": len(errors),
         "warning_count": len(comparison["warnings"]) + len(type_export_errors),
-        "verification_complete": comparison["verification_complete"],
+        "verification_complete": comparison["verification_complete"] and not export_errors,
+        "audit_valid": not export_errors,
         "ok": not errors and comparison["verification_complete"],
     }

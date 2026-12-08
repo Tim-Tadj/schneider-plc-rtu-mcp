@@ -85,7 +85,12 @@ class SectionText(TypedDict, total=False):
 class BuildResult(TypedDict, total=False):
     build_state: str
     note: str
+    full_rebuild_fallback: bool
     error: str
+    error_kind: str  # libset_inconsistent or incremental_build_unavailable
+    libset_inconsistent_count: int
+    analysis: dict
+    guidance: str
     output: str
 
 

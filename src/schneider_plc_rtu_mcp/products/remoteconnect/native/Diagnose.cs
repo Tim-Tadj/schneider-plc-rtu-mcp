@@ -111,6 +111,20 @@ internal static class Diagnose
                 catch (Exception exc) { value = "<" + exc.GetType().Name + ">"; }
                 info[name] = value == null ? null : Convert.ToString(value, CultureInfo.InvariantCulture);
             }
+            // Best effort: expose any plain-valued property of the device model that names a
+            // serial number. The vendor property name is not documented, so this is discovered.
+            foreach (PropertyInfo candidate in model.GetType().GetProperties(
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                if (candidate.Name.IndexOf("Serial", StringComparison.OrdinalIgnoreCase) < 0 || candidate.GetIndexParameters().Length != 0) continue;
+                if (!(candidate.PropertyType == typeof(string) || candidate.PropertyType.IsPrimitive)) continue;
+                try
+                {
+                    object serial = candidate.GetValue(model, null);
+                    info[candidate.Name] = serial == null ? null : Convert.ToString(serial, CultureInfo.InvariantCulture);
+                }
+                catch (Exception) { }
+            }
         }
         catch (Exception exc)
         {

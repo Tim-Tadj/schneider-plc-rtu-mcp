@@ -32,10 +32,12 @@ from ..products.remoteconnect.native.client import (
     export_configuration,
     import_configuration_copy,
 )
+from ..products.remoteconnect.staging import stage_bundle
 from ..products.remoteconnect.parameter_csv import (
     create_parameter_csv_copy as _copy_csv,
     inspect_parameter_csv as _inspect_csv,
 )
+from ..products.remoteconnect.config_diff import DEFAULT_MAX_DIFFERENCES, diff_workbooks
 from ..products.remoteconnect.workbook import (
     BulkEditError,
     create_objects_copy,
@@ -80,7 +82,8 @@ def create_parameter_csv_copy(ctx, source_path: ReadPath, output_path: WritePath
 def inspect_remoteconnect_project(ctx, path: ReadPath) -> dict:
     """Inspect a RemoteConnect project bundle without opening or modifying it.
 
-    path may identify a .PRJ, .RCZ, .STU, or .STA file. Returns the matching
+    path may identify a .PRJ, .RCZ, .STU, or .STA file. An .RCZ is safely
+    extracted to a cache and its PRJ and STA are inspected. Returns the matching
     sibling files and a safe summary of the .PRJ FDT/DTM structure. Opaque DTM
     EngineeringData is counted but never deserialized or changed.
     """
@@ -91,7 +94,8 @@ def inspect_remoteconnect_project(ctx, path: ReadPath) -> dict:
 
 
 @operation("rc.project.audit", Effect.READ, tool="audit_remoteconnect_project", min_profile="offline")
-def audit_remoteconnect_project(ctx, path: ReadPath, rebuild_logic: bool = True, run: RunContext = None) -> dict:
+def audit_remoteconnect_project(ctx, path: ReadPath, rebuild_logic: bool = True, read_sections: bool = True,
+                                verify_export: bool = True, run: RunContext = None) -> dict:
     """Audit consistency between a paired RemoteConnect PRJ and STU/STA.
 
     Headlessly exports the native x70 configuration, validates table relationships
@@ -99,10 +103,19 @@ def audit_remoteconnect_project(ctx, path: ReadPath, rebuild_logic: bool = True,
     the paired logic variables, locates section references, and optionally performs
     a full unsaved rebuild. An isolated logic-editor session is used, both source
     files remain unchanged, and no UI automation is involved.
+
+    path may also be an .RCZ bundle, which is extracted safely to a cache first.
+    The configuration is exported twice and the audit fails if the exports
+    disagree (verify_export=false skips the second export); unresolved references
+    into the Objects sheet are reported as partial_export_suspected and set
+    audit_valid=false. Set read_sections=false and/or rebuild_logic=false to
+    shorten the run. Progress is emitted as audit_phase events and the result
+    has per-phase timings.
     """
     try:
         return audit_remoteconnect_bundle(path, rebuild_logic=rebuild_logic, settings=ctx.settings,
-                                          bridge=ctx.native_bridge(), on_event=run.emit if run else None)
+                                          bridge=ctx.native_bridge(), on_event=run.emit if run else None,
+                                          read_sections=read_sections, verify_export=verify_export)
     except (
         CEError,
         NativeBridgeError,
@@ -111,6 +124,24 @@ def audit_remoteconnect_project(ctx, path: ReadPath, rebuild_logic: bool = True,
         ValueError,
         subprocess.SubprocessError,
     ) as exc:
+        raise ValueError(str(exc)) from exc
+
+
+@operation("rc.project.stage", Effect.EDIT_COPY, tool="stage_remoteconnect_project")
+def stage_remoteconnect_project(ctx, source_path: ReadPath, output_dir: WritePath, overwrite: bool = False,
+                                include_csv: bool = True) -> dict:
+    """Stage a RemoteConnect bundle into a writable directory.
+
+    source_path is an .RCZ (its PRJ, STA/STU and version.txt are extracted
+    safely) or any member of a PRJ/STA/STU set (the set and same-name CSV files
+    are copied). Files are written only inside output_dir, which must be within
+    SEMCP_WRITE_ROOTS; the source is never modified. Use the staged copies for
+    audits and edits that need the files under a read root.
+    """
+    try:
+        return stage_bundle(source_path, output_dir, overwrite=overwrite, include_csv=include_csv,
+                            check_read=ctx.policy.check_path)
+    except (FileNotFoundError, FileExistsError, OSError) as exc:
         raise ValueError(str(exc)) from exc
 
 
@@ -148,16 +179,48 @@ def read_remoteconnect_feedback(
 @operation("rc.workbook.inspect", Effect.READ, tool="inspect_remoteconnect_bulk_edit_workbook")
 def inspect_remoteconnect_bulk_edit_workbook(
     ctx,
-    path: ReadPath, sheet_name: str = "", limit: int = 100
+    path: ReadPath, sheet_name: str = "", limit: int = 100, offset: int = 0,
+    columns: list[str] | None = None, include_schemas: bool = False,
 ) -> dict:
     """Read a native RemoteConnect Object Bulk Edit `.xls` workbook.
 
-    Returns workbook version/DTM metadata and every sheet's stable machine
-    fields. Pass sheet_name to also return up to limit data rows. Use the row-2
-    machine fields, not translated row-1 labels, when creating patches.
+    Without sheet_name: workbook metadata and a compact `sheets` summary
+    ({name, row_count} per sheet); set include_schemas to get every sheet's
+    stable machine fields instead. With sheet_name: only that sheet, under
+    `selected` ({name, row_count, columns, rows, offset, next_offset}) plus
+    `sheet_names`. Rows start at offset and number at most limit (max 5000);
+    next_offset is the offset of the following page or null at the end.
+    columns limits rows and columns to those machine field names. Use the
+    row-2 machine fields, not translated row-1 labels, when creating patches.
     """
     try:
-        return inspect_workbook(path, sheet_name or None, limit)
+        return inspect_workbook(path, sheet_name or None, limit, offset=offset,
+                                columns=list(columns) if columns else None,
+                                compact=True, schemas=include_schemas)
+    except BulkEditError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+@operation("rc.workbook.diff", Effect.READ, tool="diff_remoteconnect_configuration_workbooks")
+def diff_remoteconnect_configuration_workbooks(
+    ctx,
+    left_path: ReadPath,
+    right_path: ReadPath,
+    sheets: list[str] | None = None,
+    max_differences: int = DEFAULT_MAX_DIFFERENCES,
+) -> dict:
+    """Compare two RemoteConnect bulk-edit workbooks sheet by sheet (offline).
+
+    left_path is the baseline (for example the offline export) and right_path the
+    comparison (for example a device read-back export). Compares the network-relevant
+    sheets by default: (1) Project Settings, (3) Physical IO, (7) DNP3 Routing,
+    (8) IP Routing, (18) Serial Ports, (19) Parameters, (20) Ethernet Ports; sheets
+    narrows that list. Returns {identical, difference_count, sheets (per-sheet summary),
+    differences, truncated}; each difference is {sheet, kind (changed, only_left,
+    only_right, sheet_missing), key, field, left, right}. Values compare as trimmed text.
+    """
+    try:
+        return diff_workbooks(left_path, right_path, list(sheets) if sheets else None, max_differences)
     except BulkEditError as exc:
         raise ValueError(str(exc)) from exc
 
@@ -528,8 +591,9 @@ def open_remoteconnect_logic(ctx, path: ReadPath) -> dict:
     """Open the paired UnitySoControl logic project for a RemoteConnect bundle.
 
     Pass any matching .PRJ/.RCZ/.STU/.STA path. Configure the SCADAPack OEM
-    context with SEMCP_XPDF_CONTEXT (and optionally SEMCP_LIBSET_VERSION)
-    before starting the server. The RemoteConnect configuration file is not
+    context with SEMCP_XPDF_CONTEXT before starting the server.
+    SEMCP_LIBSET_VERSION selects the library set: KEEP (the default) keeps the
+    project's own, LATEST upgrades, or give a version such as 16.2. The RemoteConnect configuration file is not
     modified by this operation.
     """
     bundle = discover_bundle(path)

@@ -13,6 +13,8 @@ READ_TOOLS = frozenset({
     "inventory_remoteconnect_configuration", "list_data_types", "list_variables",
     "read_remoteconnect_feedback", "read_remoteconnect_import_report", "read_section",
     "read_st_source", "validate_xml",
+    # Phase 7 addition (deliberate): offline comparison of two configuration workbooks.
+    "diff_remoteconnect_configuration_workbooks",
 })
 SESSION_TOOLS = frozenset({
     "close_project", "open_project", "open_remoteconnect_logic",
@@ -25,6 +27,8 @@ OFFLINE_TOOLS = READ_TOOLS | SESSION_TOOLS | frozenset({
     "create_remoteconnect_project", "create_section", "create_variable", "delete_section",
     "delete_variable", "export_project", "export_remoteconnect_configuration", "export_xml",
     "import_xml", "save_project", "update_variable", "write_st_logic",
+    # Phase 7 addition (deliberate): copies or extracts a bundle into a write root.
+    "stage_remoteconnect_project",
 })
 FULL_ONLY_TOOLS = frozenset({
     "add_drop", "add_dtm", "add_io_module", "add_network", "add_rack", "change_cpu",
@@ -57,7 +61,12 @@ ONLINE_TOOLS = frozenset({
     # Phase 4 addition (deliberate): commits a ticket after the user confirms it.
     "commit_ticket",
 })
-PLAN_TOOLS = PHASE3_PLAN_TOOLS | PHASE4_PLAN_TOOLS
+# Phase 7 additions (deliberate): read-only device contact is ticketed too, so
+# reading identity or configuration back from an RTU is planned, then committed.
+PHASE7_PLAN_TOOLS = frozenset({
+    "plan_remoteconnect_read_configuration", "plan_remoteconnect_read_identity",
+})
+PLAN_TOOLS = PHASE3_PLAN_TOOLS | PHASE4_PLAN_TOOLS | PHASE7_PLAN_TOOLS
 
 PROFILE_TOOLS = {
     ("inspect", False): READ_TOOLS | SESSION_TOOLS,

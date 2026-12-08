@@ -76,11 +76,21 @@ internal static class Dtm
         while (!done())
         {
             if (watch.ElapsedMilliseconds >= timeoutMs) return false;
-            System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(
-                System.Windows.Threading.DispatcherPriority.Background, new Action(delegate { }));
-            System.Threading.Thread.Sleep(50);
+            DoEvents();
+            System.Threading.Thread.Sleep(20);
         }
         return true;
+    }
+
+    // A synchronous Invoke does not drain the dispatcher or the WinForms message queue; the DNP3
+    // file transfer needs both pumped or a large write times out with "Connection Lost".
+    private static void DoEvents()
+    {
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+            new System.Windows.Threading.DispatcherOperationCallback(delegate(object f) { ((System.Windows.Threading.DispatcherFrame)f).Continue = false; return null; }), frame);
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+        System.Windows.Forms.Application.DoEvents();
     }
 }
 
@@ -271,11 +281,14 @@ internal static class ConfigTransfer
         string projectPath = request.ExistingFile("project");
         string output = request.FullPath("output");
         Dictionary<string, object> result = new Dictionary<string, object>();
+        int settleMs = request.Int("settle_ms", 3000, 0, 120000);
+        int attempts = request.Int("max_attempts", 5, 2, 20);
         Frame.Run(projectPath, null, result, delegate(FrameContext context)
         {
             using (IDTMProxy proxy = context.SingleX70().OpenDTM())
-                ExportWorkbook((IFDT2DTMProxy)proxy, output, result);
-            return Completion.SaveAndReopen;
+                ExportStable((IFDT2DTMProxy)proxy, output, result, settleMs, attempts);
+            // An export never changes the project, so nothing is saved or reopened.
+            return Completion.Discard;
         });
         return result;
     }
@@ -303,6 +316,47 @@ internal static class ConfigTransfer
         Assembly dtmAssembly = deviceModel.GetType().Assembly;
         excelType = dtmAssembly.GetType("Schneider_Electric.SCADAPackRTUDeviceDtm.Dtm.ThirdParty.ExcelConfigFile", true);
         return Dtm.Construct(excelType, deviceModel, CultureInfo.GetCultureInfo("en-US"));
+    }
+
+    // The DTM can report itself open before its dataset has finished loading, and
+    // an export taken then is silently truncated. Let the dispatcher run for a
+    // settling period, then export repeatedly until two consecutive exports have
+    // the same length. A configuration that never stabilises is an error, never a
+    // partial result.
+    private static void ExportStable(IFDT2DTMProxy proxy, string outputPath, Dictionary<string, object> result,
+        int settleMs, int maxAttempts)
+    {
+        Protocol.Event("export_settling", "settle_ms", settleMs);
+        Dtm.Pump(delegate { return false; }, settleMs);
+        List<object> attempts = new List<object>();
+        long previous = -1;
+        bool stable = false;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            Dictionary<string, object> attemptResult = new Dictionary<string, object>();
+            ExportWorkbook(proxy, outputPath, attemptResult);
+            long length = (long)attemptResult["bytes"];
+            attempts.Add(Protocol.Map("attempt", attempt, "bytes", length));
+            Protocol.Event("export_attempt", "attempt", attempt, "bytes", length);
+            result["export_canceled"] = attemptResult["export_canceled"];
+            result["export_complex_objects"] = attemptResult["export_complex_objects"];
+            result["exported"] = attemptResult["exported"];
+            result["bytes"] = length;
+            if (length == previous)
+            {
+                stable = true;
+                break;
+            }
+            previous = length;
+            Dtm.Pump(delegate { return false; }, 2000);
+        }
+        result["export_attempts"] = attempts;
+        result["export_stable"] = stable;
+        if (!stable)
+            throw new BridgeException("export_unstable",
+                "The configuration export did not stabilise after " + maxAttempts
+                + " attempts; the DTM dataset may still be loading.",
+                Protocol.Map("attempts", attempts), 1);
     }
 
     private static void ExportWorkbook(IFDT2DTMProxy proxy, string outputPath, Dictionary<string, object> result)

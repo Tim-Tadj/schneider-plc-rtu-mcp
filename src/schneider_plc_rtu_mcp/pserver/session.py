@@ -286,7 +286,7 @@ class PServerSession(
         status: dict[str, Any] = {
             "broker_progid": profile.progid,
             "oem_context": profile.xpdf or None,
-            "libset_version": profile.libset or None,
+            "libset_version": profile.effective_libset or None,
         }
         if self._app is None:
             status["session"] = "no application open"
@@ -381,31 +381,13 @@ class PServerSession(
                     "This session has no .STA archive handler. Create it with "
                     "sta_archives= (the RemoteConnect logic archive adapter)."
                 )
-            archive_info = self._sta_archives.prepare(path, profile.xpdf, profile.libset)
+            archive_info = self._sta_archives.prepare(path, profile.xpdf, profile.effective_libset)
             open_path = archive_info["materialized_stu"]
             if archive_info["cached"]:
+                archive_info["method"] = "pristine cache"
                 self._app = self._open_native_application(broker, open_path, profile)
             else:
-                # OpenApplication(.STA) activates the legacy in-process
-                # ASRootMC archive loader, which is unavailable to a 64-bit
-                # automation session on some RemoteConnect installations.
-                # OpenAPX is the UDE path for the exact APX/APD payload stored
-                # inside the archive and remains completely headless.
-                self._app = self._new_native_application(broker, profile)
-                try:
-                    self._app.OpenAPX(archive_info.pop("apx"), archive_info.pop("apd"))
-                    os.makedirs(os.path.dirname(open_path), exist_ok=True)
-                    self._project(write=True).SaveAs(open_path)
-                    if not os.path.isfile(open_path):
-                        raise CEError("UDE SaveAs returned without creating the materialized .STU")
-                    self._sta_archives.record(open_path, archive_info["pristine_cache_stu"])
-                except Exception:
-                    try:
-                        os.remove(open_path)
-                    except OSError:
-                        pass
-                    self._do_close(False)
-                    raise
+                self._materialise_archive(broker, profile, path, open_path, archive_info)
         elif ext == ".stu":
             self._app = self._open_native_application(broker, open_path, profile)
         elif ext in (".xef", ".zef"):
@@ -427,6 +409,66 @@ class PServerSession(
         if archive_info:
             result["archive_materialization"] = archive_info
         return result
+
+    def _materialise_archive(self, broker, profile, archive_path: str, open_path: str,
+                             archive_info: dict) -> None:
+        """Open a .STA headlessly and save it as the working STU.
+
+        The vendor path is OpenArchiveWithLibsetVersion (RemoteConnect uses it
+        with KEEP, which works from a 64-bit session). If it fails, fall back to
+        OpenAPXWithLibsetVersion on the APX/APD payload stored in the archive.
+        The method used is recorded in ``archive_info["method"]``.
+        """
+        libset = profile.effective_libset
+        apx = archive_info.pop("apx", None)
+        apd = archive_info.pop("apd", None)
+        archive_info["libset"] = libset
+        self._app = self._new_native_application(broker, profile)
+        try:
+            self._app.OpenArchiveWithLibsetVersion(
+                archive_info.get("source_archive", archive_path), libset, "")
+            archive_info["method"] = "OpenArchiveWithLibsetVersion"
+        except Exception as exc:
+            archive_info["archive_open_error"] = _format_com_error(exc)
+            self._discard_app()
+            if apx is None or apd is None:
+                raise CEError(
+                    f"OpenArchiveWithLibsetVersion failed and no APX payload is available: "
+                    f"{archive_info['archive_open_error']}"
+                ) from exc
+            self._app = self._new_native_application(broker, profile)
+            try:
+                self._app.OpenAPXWithLibsetVersion(apx, apd, libset)
+            except Exception as exc2:
+                self._discard_app()
+                raise CEError(
+                    "Could not open the .STA archive. OpenArchiveWithLibsetVersion: "
+                    f"{archive_info['archive_open_error']}; OpenAPXWithLibsetVersion: "
+                    f"{_format_com_error(exc2)}"
+                ) from exc2
+            archive_info["method"] = "OpenAPXWithLibsetVersion"
+        try:
+            os.makedirs(os.path.dirname(open_path), exist_ok=True)
+            self._project(write=True).SaveAs(open_path)
+            if not os.path.isfile(open_path):
+                raise CEError("UDE SaveAs returned without creating the materialized .STU")
+            self._sta_archives.record(open_path, archive_info["pristine_cache_stu"])
+        except Exception:
+            try:
+                os.remove(open_path)
+            except OSError:
+                pass
+            self._discard_app()
+            raise
+
+    def _discard_app(self) -> None:
+        """Close and forget the current application, tolerating a failed close."""
+        try:
+            self._do_close(False)
+        except CEError:
+            pass
+        self._proj = None
+        self._app = None
 
     def new_project(self, cpu_part_number: str, cpu_version: str) -> dict:
         return self._run(self._do_new_project, cpu_part_number, cpu_version)
@@ -487,8 +529,11 @@ class PServerSession(
         ctx = win32com.client.Dispatch(profile.context_progid)
         # The COM property takes the encrypted XPDF buffer, not its filename.
         ctx.XpdfContext = _read_text_file(xpdf_context)
-        if profile.libset:
-            ctx.LibSetVersion = profile.libset
+        # A new project has no stored library set to keep, so KEEP is not
+        # passed here: only an explicit version or LATEST is applied, and the
+        # engine default is used otherwise (the behaviour before KEEP existed).
+        if profile.effective_libset and profile.effective_libset != "KEEP":
+            ctx.LibSetVersion = profile.effective_libset
         # [out] ppApp is mapped to the return value by pywin32.
         result = broker.NewApplicationWithPServerBrokerContext(ctx)
         if isinstance(result, tuple):

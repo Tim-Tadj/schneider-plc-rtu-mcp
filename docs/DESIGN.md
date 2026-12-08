@@ -45,6 +45,15 @@ vendor code. An import-lint test enforces this.
 
 - A product is a `BrokerProfile(progid, context_progid, xpdf, libset)` chosen when a project is
   opened (by file type or explicit `product=`), not by import-time environment variables.
+- `.STA` archives open through `OpenArchiveWithLibsetVersion(archive, libset, "")`, the vendor path
+  (it works from a 64-bit session). If that fails the session falls back to
+  `OpenAPXWithLibsetVersion` on the archive's APX/APD payload and records the method in
+  `archive_materialization`. The libset is `SEMCP_LIBSET_VERSION`: `KEEP` by default (the
+  project's own libset), `LATEST` or an explicit version; the same value is set on the broker
+  context. The source archive is never modified.
+- A build whose linker output says `Project/Libset inconsistency` returns `error_kind:
+  libset_inconsistent`. It means the project's stored libset does not match the one installed on
+  this PC (an environment mismatch, not a logic error); libraries are never updated automatically.
 - One active PServer application at a time (vendor limit, unverified otherwise), but projects are
   addressed by handle (`proj:1`) so the limit can be lifted without an API break.
 - Settings come from one `Settings` object built in `main()`. Environment prefix `SEMCP_`; the old

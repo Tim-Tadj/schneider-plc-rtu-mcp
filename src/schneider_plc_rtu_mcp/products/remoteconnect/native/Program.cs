@@ -20,6 +20,7 @@ internal static class Program
     internal static readonly List<string> ResolveDirectories = new List<string>();
     internal static int ExitCode;
 
+    [STAThread]
     public static int Main(string[] argv)
     {
         Protocol.Init();

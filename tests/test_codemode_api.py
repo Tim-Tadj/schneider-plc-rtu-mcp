@@ -109,7 +109,7 @@ class SearchTests(unittest.TestCase):
 
     def test_namespace_listing_and_unknown_namespace(self):
         listing = index_for("offline").search("", namespace="ws")
-        self.assertEqual([item["name"] for item in listing["results"]], ["ws.list", "ws.load_json", "ws.save_json"])
+        self.assertEqual([item["name"] for item in listing["results"]], ["ws.append_rows", "ws.list", "ws.load_json", "ws.read_rows", "ws.save_json"])
         unknown = index_for("offline").search("x", namespace="ce.variabls")
         self.assertIn("ce.variables", unknown["suggestions"])
         full = index_for("offline").search("save json", detail="full")

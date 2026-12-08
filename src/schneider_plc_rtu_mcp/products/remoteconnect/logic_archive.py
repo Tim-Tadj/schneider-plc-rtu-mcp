@@ -149,7 +149,6 @@ def prepare_sta(
         "source_modified": False,
         "headless": True,
         "ui_automation": False,
-        "method": "UDE OpenAPX",
     }
     if preserved:
         result["preserved_materializations"] = preserved

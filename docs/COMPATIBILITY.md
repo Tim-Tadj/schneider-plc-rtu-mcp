@@ -17,6 +17,17 @@ The automation interface serves the project database only. It has no live tag ac
 live values use Modbus TCP. Simulator downloads require a station of a matching family already
 loaded in the simulator.
 
+## Library sets
+
+SCADAPack logic projects store the library set (libset) they were built with. The custom libset
+identifier is generated per PC at installation, so a project saved on another PC can fail to link
+here: the linker reports `Project/Libset inconsistency` once per library function, the build fails
+and the per-section analysis still passes. The server returns this as `error_kind:
+libset_inconsistent`. PServer cannot repair it headlessly and this project never updates libraries
+automatically. Build on the PC that authored the project, align the libset databases, or update the
+libraries in the Logic Editor. `SEMCP_LIBSET_VERSION` defaults to `KEEP`, which keeps the project's
+own libset as RemoteConnect does; `LATEST` upgrades it and changes what is built.
+
 ## RemoteConnect and the SCADAPack x70 framework
 
 Schneider Electric's *SCADAPack x70 Configuration* manual explains that the x70 DeviceDTM needs

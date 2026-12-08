@@ -7,7 +7,7 @@ from .models import BuildResult
 
 
 @operation("ce.build.build", Effect.EDIT_SESSION, tool="build_project")
-def build_project(ctx, rebuild_all: bool = False) -> BuildResult:
+def build_project(ctx, rebuild_all: bool = False, allow_full_rebuild_fallback: bool = True) -> BuildResult:
     """Build the project (incremental by default, full rebuild with
     rebuild_all=True). Returns the resulting build state and, when available,
     the Control Expert output window text with errors/warnings. A successful
@@ -15,10 +15,17 @@ def build_project(ctx, rebuild_all: bool = False) -> BuildResult:
 
     On a fresh or just-imported project an incremental build has nothing to
     build against and Control Expert raises 'Build changes function not
-    available'; this tool detects that and automatically performs a full
-    rebuild instead (the result carries a 'note' when it does), so the default
-    call works on the first build ;  you do not need to pass rebuild_all=True."""
-    return ctx.ce.build_project(rebuild_all)
+    available'. By default the tool then performs a full rebuild and says so
+    (full_rebuild_fallback=True and a 'note' in the result). Pass
+    allow_full_rebuild_fallback=False to disable that: the call then fails with
+    error_kind 'incremental_build_unavailable'.
+
+    If the linker reports 'Project/Libset inconsistency' for the project's
+    library functions, the result has error_kind 'libset_inconsistent', the
+    number of affected functions, the analysis result and guidance. This is an
+    environment/library-set mismatch between the PC that authored the project
+    and this PC, not a logic error; libraries are never updated automatically."""
+    return ctx.ce.build_project(rebuild_all, allow_full_rebuild_fallback)
 
 
 @operation("ce.project.get_setting", Effect.READ, tool="get_project_setting")

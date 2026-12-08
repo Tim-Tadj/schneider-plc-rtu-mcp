@@ -40,7 +40,13 @@ from .protocol import ProtocolError, Transcript, encode_request
 
 DEFAULT_INSTALL = Path(r"C:\Program Files (x86)\Schneider Electric\RemoteConnect")
 SOURCE_FILES = ("Program.cs", "Protocol.cs", "HeadlessUi.cs", "ConfigTransfer.cs", "Online.cs", "Comm.cs", "Diagnose.cs")
-EXECUTABLE_NAME = "RemoteConnectBridge.exe"
+# The vendor DNP3 stack (cmi.DNPComms DNPCommunication.Connect) only accepts an entry
+# assembly whose file name is on its allowlist (any name containing "fdt" qualifies);
+# any other name gets UnauthorizedAccessException and the online read/write fails with
+# "Device Address 0 is already in use" or "Unable to read from device".
+EXECUTABLE_NAME = "RemoteConnect-fdt-bridge.exe"
+# FirmwareVersionUtilities resolves <exe dir>\Firmware\...; the build dir links it to the install.
+FIRMWARE_LINK = "Firmware"
 DEFAULT_TIMEOUT_S = 300
 # The bridge's own watchdog fires at timeout_s; the host kills the tree after this grace.
 HOST_GRACE_S = 15
@@ -302,6 +308,7 @@ def _build_bridge(build_dir: Path, install: Path) -> BuiltBridge:
     if completed.returncode:
         raise NativeBridgeError(f"Native bridge compilation failed: {output}", code="compile_failed")
     extra = []
+    _link_firmware(build_dir, install)
     app_config = install / "RemoteConnect.exe.config"
     if app_config.is_file():
         target = Path(str(executable) + ".config")
@@ -309,6 +316,27 @@ def _build_bridge(build_dir: Path, install: Path) -> BuiltBridge:
         extra.append(target)
     return BuiltBridge(executable=executable, command=(str(executable),), compiler_output=output,
                        extra_files=tuple(extra))
+
+
+def _link_firmware(build_dir: Path, install: Path) -> None:
+    """Junction ``build_dir/Firmware`` to the install's Firmware folder (the DTM reads metadata there)."""
+    source = install / FIRMWARE_LINK
+    link = build_dir / FIRMWARE_LINK
+    if not source.is_dir() or link.exists():
+        return
+    completed = _run_system_process(["cmd", "/c", "mklink", "/J", str(link), str(source)], capture_output=True,
+                                    text=True, errors="replace", timeout=30,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if completed.returncode:
+        raise NativeBridgeError(f"Cannot link RemoteConnect Firmware folder: {completed.stdout} {completed.stderr}".strip(),
+                                code="missing_dependency")
+
+
+def _unlink_firmware(directory: Path) -> None:
+    link = directory / FIRMWARE_LINK
+    with contextlib.suppress(OSError):
+        if link.is_junction() if hasattr(link, "is_junction") else link.is_symlink():
+            os.rmdir(link)
 
 
 def _sha256(path: Path) -> str:
@@ -379,6 +407,7 @@ class BridgeBuild:
 
     def remove(self) -> None:
         self.close()
+        _unlink_firmware(self.directory)
         shutil.rmtree(self.directory, ignore_errors=True)
 
 
@@ -397,6 +426,7 @@ def _shared_build(install: Path, builder: Builder) -> BridgeBuild:
         try:
             build = BridgeBuild(directory, builder(directory, install))
         except BaseException:
+            _unlink_firmware(directory)
             shutil.rmtree(directory, ignore_errors=True)
             raise
         _BUILDS[key] = build
@@ -594,13 +624,13 @@ _LEGACY_VERBS = {"--export": ("export", "output"), "--import": ("import", "workb
 
 def _run(project: Path, operation: str, argument, *, bridge: NativeBridge | None = None,
          dialogs: Sequence[DialogRule | dict] = (), on_event: EventCallback | None = None,
-         timeout: float = DEFAULT_TIMEOUT_S) -> dict:
+         timeout: float = DEFAULT_TIMEOUT_S, extra_args: Mapping[str, Any] | None = None) -> dict:
     """One offline bridge call, returned in the flat shape the verification logic reads."""
     if operation not in _LEGACY_VERBS:
         raise NativeBridgeError(f"Unsupported native operation: {operation}")
     verb, key = _LEGACY_VERBS[operation]
     response = (bridge or bridge_for()).invoke(
-        verb, {"project": str(project), key: str(argument)}, dialogs=dialogs, timeout_s=timeout, on_event=on_event,
+        verb, {"project": str(project), key: str(argument), **(extra_args or {})}, dialogs=dialogs, timeout_s=timeout, on_event=on_event,
     )
     result = dict(response.result)
     result["exit_code"] = response.exit_code
@@ -620,8 +650,26 @@ def _prj_path(path: str) -> Path:
     return Path(prj)
 
 
+EXPORT_TIMEOUT_S = 600
+
+
+def sheet_row_counts(workbook: dict) -> dict[str, int]:
+    """Row count per sheet of an ``inspect_workbook`` result."""
+    return {sheet["name"]: int(sheet["row_count"]) for sheet in workbook["sheets"]}
+
+
 def export_configuration(path: str, output_path: str, *, overwrite: bool = False, bridge: NativeBridge | None = None,
-                         dialogs: Sequence[DialogRule | dict] = (), on_event: EventCallback | None = None) -> dict:
+                         dialogs: Sequence[DialogRule | dict] = (), on_event: EventCallback | None = None,
+                         settle_ms: int | None = None, max_attempts: int | None = None) -> dict:
+    """Export the x70 configuration through the native bridge.
+
+    The bridge waits for the DTM dataset to settle and exports repeatedly until
+    two consecutive exports agree; a configuration that never stabilises raises
+    ``NativeBridgeError`` (code ``export_unstable``) rather than returning a
+    possibly truncated workbook. The result carries per-sheet row counts.
+    """
+    extra = {key: value for key, value in (("settle_ms", settle_ms), ("max_attempts", max_attempts))
+             if value is not None}
     source = _prj_path(path)
     output = Path(output_path).expanduser().resolve()
     if output.suffix.lower() != ".xls":
@@ -636,10 +684,15 @@ def export_configuration(path: str, output_path: str, *, overwrite: bool = False
         project_copy = Path(temporary) / source.name
         exported = Path(temporary) / "configuration-export.xls"
         shutil.copy2(source, project_copy)
-        result = _run(project_copy, "--export", exported, bridge=bridge, dialogs=dialogs, on_event=on_event)
+        result = _run(project_copy, "--export", exported, bridge=bridge, dialogs=dialogs, on_event=on_event,
+                      timeout=EXPORT_TIMEOUT_S, extra_args=extra)
         if result.get("export_canceled") is not False or not exported.is_file():
             raise NativeBridgeError("Native configuration export was cancelled or did not produce a workbook")
+        if result.get("export_stable") is False:
+            raise NativeBridgeError("Native configuration export did not stabilise", code="export_unstable",
+                                    detail={"attempts": result.get("export_attempts")})
         workbook = inspect_workbook(str(exported), limit=0)
+        export_sha256 = _sha256(exported)
         publish_copy(exported, output, overwrite=overwrite)
     workbook["path"] = str(output)
     return {
@@ -647,6 +700,8 @@ def export_configuration(path: str, output_path: str, *, overwrite: bool = False
         "output": str(output),
         "native": result,
         "workbook": workbook,
+        "sheet_row_counts": sheet_row_counts(workbook),
+        "export_sha256": export_sha256,
         "source_modified": False,
         "ok": output.is_file() and not result.get("export_canceled", False),
     }

@@ -17,7 +17,7 @@ Settings are read once from the environment at start-up. The older `CE_MCP_*` na
 | `SEMCP_SURFACE` | `code` | `code`, `classic` or `both` |
 | `SEMCP_RUNS_KEEP` | `200` | Script run directories kept; older ones are pruned at start (`0` keeps all) |
 | `SEMCP_XPDF_CONTEXT` | none | Installed `SCBForSCADAPack.xpdf`, for SCADAPack logic projects |
-| `SEMCP_LIBSET_VERSION` | none | Library set version for the SCADAPack context |
+| `SEMCP_LIBSET_VERSION` | `KEEP` | Library set for SCADAPack logic: `KEEP` (the project's own libset, as RemoteConnect does), `LATEST` (upgrade) or a version such as `16.2` (normalised to `V16.2`). Used for the broker context and for opening `.STA` archives; `get_status` reports the effective value |
 | `SEMCP_REMOTECONNECT_HOME` | discovered | RemoteConnect installation directory, when several or a non-default one exist |
 | `SEMCP_SCHEMA_DIR` | discovered | Control Expert XML exchange schema directory |
 | `SEMCP_COM_TIMEOUT_SECONDS` | `120` | Timeout for one COM call |
