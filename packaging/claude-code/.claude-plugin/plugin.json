@@ -1,6 +1,6 @@
 {
   "name": "schneider-plc-rtu-mcp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "MCP server for Schneider Electric Control Expert (Unity Pro) and SCADAPack RemoteConnect projects on Windows, editing disposable copies offline",
   "author": {
     "name": "Tim Tadj"
