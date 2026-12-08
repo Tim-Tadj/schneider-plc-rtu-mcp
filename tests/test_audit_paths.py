@@ -145,8 +145,8 @@ class AuditSnapshotTests(unittest.TestCase):
         logic.build_project.side_effect = build
         semantics = {"objects": {("Point", "Analog", "T_SPx70_REAL", "", "")}, "data_logs": [], "modbus_scanners": [], "dnp_points": []}
         with patch("schneider_plc_rtu_mcp.products.remoteconnect.audit.ControlExpertBridge", return_value=logic), patch(
-            "schneider_plc_rtu_mcp.products.remoteconnect.audit.export_configuration", return_value={"ok": True}
-        ), patch("schneider_plc_rtu_mcp.products.remoteconnect.audit.inspect_workbook", return_value={"sheets": [{}]}), patch(
+            "schneider_plc_rtu_mcp.products.remoteconnect.audit.export_configuration", return_value={"ok": True, "sheet_row_counts": {"(2) Objects": 1}}
+        ), patch("schneider_plc_rtu_mcp.products.remoteconnect.audit.inspect_workbook", return_value={"sheets": [{"name": "(2) Objects", "row_count": 1}]}), patch(
             "schneider_plc_rtu_mcp.products.remoteconnect.audit.inspect_relationships", return_value={"ok": True}
         ), patch("schneider_plc_rtu_mcp.products.remoteconnect.audit.configuration_semantics", return_value=semantics):
             return audit_remoteconnect_bundle(str(prj))

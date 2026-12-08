@@ -154,6 +154,11 @@ def dialog_confirmer(dialog: Callable[[str, str, float], str] | None = None) -> 
     return confirm
 
 
+def auto_confirmer(ticket) -> Confirmation:
+    """Used with SEMCP_AUTO_CONFIRM: accept without asking. The commit is journalled with channel 'auto'."""
+    return Confirmation(True, "auto", "SEMCP_AUTO_CONFIRM is set")
+
+
 def refuse_confirmer(ticket) -> Confirmation:
     """Used when no confirmation channel was configured: always refuse."""
     return Confirmation(False, "none", "no confirmation channel is configured")

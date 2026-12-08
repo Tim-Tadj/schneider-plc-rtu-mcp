@@ -17,7 +17,7 @@ from mcp import types
 from mcp.server.fastmcp import Context
 from pydantic import BaseModel, Field
 
-from ..core.confirm import Confirmation, Confirmer, describe
+from ..core.confirm import Confirmation, Confirmer, auto_confirmer, describe
 
 
 class ConfirmCommit(BaseModel):
@@ -43,9 +43,14 @@ def client_supports_elicitation(ctx: Context | None) -> bool:
 
 
 def mcp_confirmer(ctx: Context | None, dialog: Confirmer) -> Callable[[object], Awaitable[Confirmation]]:
-    """An async confirmer for one MCP request: elicitation if supported, else ``dialog``."""
+    """An async confirmer for one MCP request: elicitation if supported, else ``dialog``.
+
+    When ``dialog`` is ``auto_confirmer`` (SEMCP_AUTO_CONFIRM), nobody is asked.
+    """
 
     async def confirm(ticket) -> Confirmation:
+        if dialog is auto_confirmer:
+            return auto_confirmer(ticket)
         if client_supports_elicitation(ctx):
             message = describe(ticket) + "\n\nConfirm to run it now; decline to cancel and void the ticket."
             try:

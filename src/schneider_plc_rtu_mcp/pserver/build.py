@@ -6,18 +6,25 @@ import re
 from typing import Any
 
 from . import constants as C
-from .errors import _format_com_error, _is_build_changes_unavailable
+from .errors import (
+    LIBSET_INCONSISTENT_GUIDANCE,
+    _format_com_error,
+    _is_build_changes_unavailable,
+    count_libset_inconsistencies,
+    count_reported_errors,
+)
 
 
 class BuildMixin:
     """Build, analyse and project-setting operations."""
 
-    def build_project(self, rebuild_all: bool) -> dict:
-        return self._run(self._do_build, rebuild_all)
+    def build_project(self, rebuild_all: bool, allow_full_rebuild_fallback: bool = True) -> dict:
+        return self._run(self._do_build, rebuild_all, allow_full_rebuild_fallback)
 
-    def _do_build(self, rebuild_all: bool) -> dict:
+    def _do_build(self, rebuild_all: bool, allow_full_rebuild_fallback: bool = True) -> dict:
         proj = self._project(write=True)
         error: str | None = None
+        error_kind: str | None = None
         fell_back = False
         try:
             if rebuild_all:
@@ -33,10 +40,17 @@ class BuildMixin:
             # (whose EXCEPINFO carries only the generic "Process failed" summary),
             # so check both sources. The actionable recovery is always a full
             # rebuild — do it automatically instead of surfacing a dead-end error.
-            if not rebuild_all and (
+            unavailable = not rebuild_all and (
                 _is_build_changes_unavailable(exc)
-                or "build changes" in self._do_read_output_window().lower()
-            ):
+                or "build changes" in (self._do_read_output_window() or "").lower()
+            )
+            if unavailable and not allow_full_rebuild_fallback:
+                error_kind = "incremental_build_unavailable"
+                error += (
+                    " Incremental build is unavailable (nothing built yet). "
+                    "Call again with rebuild_all=True or allow_full_rebuild_fallback=True."
+                )
+            elif unavailable:
                 error = None
                 fell_back = True
                 try:
@@ -47,14 +61,43 @@ class BuildMixin:
             "build_state": C.BUILD_STATES.get(int(proj.InfoBuildState), "unknown"),
         }
         if fell_back:
+            result["full_rebuild_fallback"] = True
             result["note"] = (
                 "Incremental build was unavailable (nothing built yet); "
                 "performed a full rebuild instead."
             )
+        output = self._do_read_output_window()
+        affected = count_libset_inconsistencies(output)
+        if affected:
+            error_kind = "libset_inconsistent"
+            result["error_kind"] = error_kind
+            result["libset_inconsistent_count"] = affected
+            result["analysis"] = self._analysis_after_build(proj)
+            result["guidance"] = LIBSET_INCONSISTENT_GUIDANCE
+            if not error:
+                error = f"Build failed: {affected} function block(s) report a Project/Libset inconsistency."
+            else:
+                error = f"{error} ({affected} Project/Libset inconsistency lines; see guidance)"
+        elif error_kind:
+            result["error_kind"] = error_kind
         if error:
             result["error"] = error
-        result["output"] = self._do_read_output_window()
+        result["output"] = output
         return result
+
+    def _analysis_after_build(self, proj) -> dict:
+        """Run the per-section analysis to show it passes when only libsets disagree."""
+        try:
+            proj.Analyze()
+        except Exception as exc:
+            analysis: dict[str, Any] = {"passed": False, "error": _format_com_error(exc)}
+        else:
+            analysis = {"passed": True}
+        count = count_reported_errors(self._do_read_output_window())
+        if count is not None:
+            analysis["error_count"] = count
+            analysis["passed"] = analysis["passed"] and count == 0
+        return analysis
 
     def get_project_setting(self, ident: str) -> dict:
         return self._run(self._do_get_project_setting, ident)

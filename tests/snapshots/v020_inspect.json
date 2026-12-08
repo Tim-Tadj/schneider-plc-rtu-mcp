@@ -18,6 +18,52 @@
    "type": "object"
   }
  },
+ "diff_remoteconnect_configuration_workbooks": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "left_path": {
+     "title": "Left Path",
+     "type": "string"
+    },
+    "max_differences": {
+     "default": 500,
+     "title": "Max Differences",
+     "type": "integer"
+    },
+    "right_path": {
+     "title": "Right Path",
+     "type": "string"
+    },
+    "sheets": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Sheets"
+    }
+   },
+   "required": [
+    "left_path",
+    "right_path"
+   ],
+   "title": "diff_remoteconnect_configuration_workbooksArguments",
+   "type": "object"
+  }
+ },
  "get_capabilities": {
   "annotations": {
    "destructiveHint": false,
@@ -156,9 +202,34 @@
   },
   "inputSchema": {
    "properties": {
+    "columns": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Columns"
+    },
+    "include_schemas": {
+     "default": false,
+     "title": "Include Schemas",
+     "type": "boolean"
+    },
     "limit": {
      "default": 100,
      "title": "Limit",
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "title": "Offset",
      "type": "integer"
     },
     "path": {

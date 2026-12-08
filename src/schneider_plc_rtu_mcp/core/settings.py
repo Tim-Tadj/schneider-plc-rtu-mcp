@@ -56,6 +56,8 @@ class Settings:
     write_roots: str | None = None
     workspace: str | None = None
     xpdf_context: str = ""
+    # Raw SEMCP_LIBSET_VERSION: empty or KEEP (project's own libset), LATEST or a
+    # version such as 16.2. Normalised by pserver.broker.normalise_libset.
     libset_version: str = ""
     broker_progid: str = "PSBroker.PServerBroker.1"
     broker_context_progid: str = "PServerBroker.PServerBrokerContext.1"
@@ -67,9 +69,17 @@ class Settings:
     surface: str = "code"
     # Code-mode run directories to keep; older ones are pruned at server start (0 keeps all).
     runs_keep: str = "200"
+    # Raw SEMCP_AUTO_CONFIRM: 1/true/yes makes commit_ticket run tickets without asking
+    # the user (no elicitation, no dialog). All other ticket checks still apply.
+    auto_confirm: str = ""
     # %LOCALAPPDATA%, read once here; the default journal lives beneath it.
     local_app_data: str | None = None
     cwd: Path = field(default_factory=lambda: Path.cwd().resolve())
+
+    @property
+    def auto_confirm_enabled(self) -> bool:
+        """Whether SEMCP_AUTO_CONFIRM switches off the human confirmation of ticket commits."""
+        return self.auto_confirm.lower() in {"1", "true", "yes"}
 
     @classmethod
     def from_env(cls, environment: Mapping[str, str] | None = None, *, cwd=None) -> "Settings":
@@ -93,6 +103,7 @@ class Settings:
             remoteconnect_home=get("REMOTECONNECT_HOME"),
             surface=(get("SURFACE", "code") or "code").strip().lower(),
             runs_keep=(get("RUNS_KEEP", "200") or "200").strip(),
+            auto_confirm=(get("AUTO_CONFIRM", "") or "").strip(),
             local_app_data=env.get("LOCALAPPDATA") or None,
             cwd=Path(cwd or Path.cwd()).resolve(),
         )

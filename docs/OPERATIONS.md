@@ -18,14 +18,14 @@ with the same confirmation. Operations marked *commit only* have no classic tool
 
 | Effect | Mutation | Meaning | Operations |
 |---|---|---|---|
-| `READ` | no | Inspects files or the open session; changes nothing. | 36 |
+| `READ` | no | Inspects files or the open session; changes nothing. | 40 |
 | `SESSION` | no | Opens, closes or creates the in-memory application. | 4 |
-| `EDIT_COPY` | yes | Writes a new output file; sources are untouched. | 10 |
+| `EDIT_COPY` | yes | Writes a new output file; sources are untouched. | 12 |
 | `EDIT_SESSION` | yes | Changes the open application (unsaved). | 31 |
 | `SAVE` | yes | Writes the open application to disk. | 2 |
-| `ONLINE_READ` | no | Talks to a PLC, simulator or Modbus server without changing it. | 9 |
+| `ONLINE_READ` | no | Talks to a PLC, simulator or Modbus server without changing it. | 10 |
 | `SIMULATOR` | no | Starts or stops the local PLC simulator. | 2 |
-| `PHYSICAL` | yes | Changes a controller or its process. | 7 |
+| `PHYSICAL` | yes | Changes a controller or its process. | 9 |
 
 ## Profiles
 
@@ -49,20 +49,20 @@ with the same confirmation. Operations marked *commit only* have no classic tool
 | `ce.project` | 7 |
 | `ce.variables` | 4 |
 | `ce.xml` | 3 |
-| `modbus` | 6 |
+| `modbus` | 7 |
 | `plc` | 8 |
 | `rc.config` | 5 |
 | `rc.csv` | 2 |
 | `rc.logic` | 2 |
-| `rc.online` | 7 |
-| `rc.project` | 3 |
-| `rc.workbook` | 6 |
+| `rc.online` | 11 |
+| `rc.project` | 4 |
+| `rc.workbook` | 7 |
 | `session` | 2 |
 | `sim` | 4 |
 | `tickets` | 1 |
-| `ws` | 3 |
+| `ws` | 5 |
 
-## All operations (101)
+## All operations (110)
 
 | Operation | Classic tool | Effect | Min profile | Notes | Summary |
 |---|---|---|---|---|---|
@@ -121,7 +121,8 @@ with the same confirmation. Operations marked *commit only* have no classic tool
 | `modbus.connect` | `modbus_connect` | `ONLINE_READ` | full |  | Open a Modbus TCP link to a Modicon CPU's embedded server for live read/write of LOCATED tags (%M / %MW) while the PLC runs ; the channel SCADA uses, and the only way this server reads/writes live values (the UDE/COM API cannot). |
 | `modbus.disconnect` | `modbus_disconnect` | `ONLINE_READ` | full |  | Close the Modbus TCP connection. |
 | `modbus.plan_write_tags` | `plan_write_tags` | `READ` | full |  | Plan writing live values to located tags over Modbus TCP; returns a ticket. |
-| `modbus.read_tags` | `read_tags` | `ONLINE_READ` | full |  | Read live values of located tags over Modbus TCP (modbus_connect first). tags is a comma-separated list; each item is a global variable name (its %address and IEC type are looked up from the project) or an explicit address '%MW70' / '%M3' / '%MW10.2', optionally typed '%MW2:REAL' or '%MW70:UDINT' (default INT for %MW, BOOL for %M). Returns {values:{tag:value}} and any per-tag errors. |
+| `modbus.read_objects` | - | `ONLINE_READ` | full | script only | Read SCADAPack RemoteConnect objects live over Modbus TCP by name (modbus_connect first). workbook_path is a RemoteConnect bulk-edit .xls; each object's ModbusRegister (6-digit Modicon number) and ModbusDataType ('UINT <3>', 'Discrete <1>', 'REAL ...') come from its '(2) Objects' sheet. |
+| `modbus.read_tags` | `read_tags` | `ONLINE_READ` | full |  | Read live values over Modbus TCP (modbus_connect first). tags is a comma-separated list; each item is a global variable name (its %address and IEC type are looked up from the project), an explicit address '%MW70' / '%M3' / '%MW10.2', or a Modicon number: 6 digits (000001 coils, 100001 discrete inputs, 300001 input registers, 400001 holding registers) or the 5-digit form, e.g. '410000:UINT', '300005', '100004'. Optionally typed '%MW2:REAL' or '%MW70:UDINT' (default INT for %MW, BOOL for %M, UINT for numeric register addresses). UINT and UDINT never come back negative. Contiguous registers share one request. Read only. Returns {values:{tag:value}} and any per-tag errors. |
 | `modbus.status` | `modbus_status` | `ONLINE_READ` | full |  | Report the Modbus TCP connection state and decode settings. |
 | `modbus.write_tags` | `write_tags` | `PHYSICAL` | full | mutation, ticket via `modbus.plan_write_tags` | Write live values to located tags over Modbus TCP (modbus_connect first). DANGEROUS ; changes a running controller's process. |
 | `plc.command` | `plc_command` | `PHYSICAL` | full | mutation, ticket via `plc.plan_command` | Send a run/stop/init command to the connected PLC. DANGEROUS: starting or stopping a live controller affects the physical process. The server asks the user to confirm first. |
@@ -145,15 +146,21 @@ with the same confirmation. Operations marked *commit only* have no classic tool
 | `rc.online.download` | - | `PHYSICAL` | full | mutation, ticket via `rc.online.plan_download`, commit only | Execute a confirmed DTM parameter download ticket (commit_ticket only). |
 | `rc.online.plan_comm_set` | `plan_remoteconnect_comm_set` | `READ` | full |  | Plan setting CommDTM (dtm='comm') or x70 (dtm='x70') dataset parameters. |
 | `rc.online.plan_download` | `plan_remoteconnect_download` | `READ` | full |  | Plan a DTM parameter download to a SCADAPack x70 RTU over DNP3/TCP. |
+| `rc.online.plan_read_config` | `plan_remoteconnect_read_configuration` | `READ` | full |  | Plan reading the live configuration of a SCADAPack x70 RTU into a new PRJ copy. |
+| `rc.online.plan_read_identity` | `plan_remoteconnect_read_identity` | `READ` | full |  | Plan reading the identity of a SCADAPack x70 RTU (model, firmware, serial, logic status). |
 | `rc.online.plan_write_config` | `plan_remoteconnect_write_configuration` | `READ` | full |  | Plan writing the configuration and logic application to a SCADAPack x70 RTU. |
 | `rc.online.probe` | `probe_remoteconnect_controller` | `ONLINE_READ` | full |  | Plan an online probe of a SCADAPack x70 RTU (connect, read device identity, disconnect). |
+| `rc.online.read_config` | - | `PHYSICAL` | full | mutation, ticket via `rc.online.plan_read_config`, commit only | Execute a confirmed configuration read-back ticket (commit_ticket only). |
+| `rc.online.read_identity` | - | `PHYSICAL` | full | mutation, ticket via `rc.online.plan_read_identity`, commit only | Execute a confirmed device identity read ticket (commit_ticket only). |
 | `rc.online.write_config` | - | `PHYSICAL` | full | mutation, ticket via `rc.online.plan_write_config`, commit only | Execute a confirmed configuration and logic write ticket (commit_ticket only). |
 | `rc.project.audit` | `audit_remoteconnect_project` | `READ` | offline |  | Audit consistency between a paired RemoteConnect PRJ and STU/STA. |
 | `rc.project.create` | `create_remoteconnect_project` | `EDIT_COPY` | offline | mutation | Create a complete paired RemoteConnect PRJ/STU project from scratch. |
 | `rc.project.inspect` | `inspect_remoteconnect_project` | `READ` | inspect |  | Inspect a RemoteConnect project bundle without opening or modifying it. |
+| `rc.project.stage` | `stage_remoteconnect_project` | `EDIT_COPY` | offline | mutation | Stage a RemoteConnect bundle into a writable directory. |
 | `rc.workbook.create_copy` | `create_remoteconnect_bulk_edit_copy` | `EDIT_COPY` | offline | mutation | Create a patched copy of a RemoteConnect Object Bulk Edit workbook. |
 | `rc.workbook.create_objects_copy` | `create_remoteconnect_objects_copy` | `EDIT_COPY` | offline | mutation | Create x70 objects and their dependent table relationships atomically. |
 | `rc.workbook.create_parent_entities_copy` | `create_remoteconnect_parent_entities_copy` | `EDIT_COPY` | offline | mutation | Create configuration parents before linking RemoteConnect objects. |
+| `rc.workbook.diff` | `diff_remoteconnect_configuration_workbooks` | `READ` | inspect |  | Compare two RemoteConnect bulk-edit workbooks sheet by sheet (offline). |
 | `rc.workbook.inspect` | `inspect_remoteconnect_bulk_edit_workbook` | `READ` | inspect |  | Read a native RemoteConnect Object Bulk Edit `.xls` workbook. |
 | `rc.workbook.read_feedback` | `read_remoteconnect_feedback` | `READ` | inspect | guarded | Read structured RemoteConnect Object Bulk Edit feedback. |
 | `rc.workbook.relationships` | `inspect_remoteconnect_configuration_relationships` | `READ` | inspect |  | Validate primary keys and every known cross-sheet XLS relationship. |
@@ -164,6 +171,8 @@ with the same confirmation. Operations marked *commit only* have no classic tool
 | `sim.start` | `start_simulator` | `SIMULATOR` | full | ticket via `sim.plan_start` | Start the Control Expert PLC simulator (sim.exe) so plc_connect can reach it. Security is preserved by default. Disabling it changes a registry setting and requires both enforce_security=False and allow_registry_change=True. Available only with the full profile and the online opt-in. The server asks the user to confirm before starting it. |
 | `sim.stop` | `stop_simulator` | `SIMULATOR` | full | ticket via `sim.plan_stop` | Stop the PLC simulator process this server started (never another sim.exe). The server asks the user to confirm first. |
 | `tickets.commit` | `commit_ticket` | `PHYSICAL` | full | mutation | Commit a planned ticket after the user confirms it directly. |
-| `ws.list` | - | `READ` | inspect | script only | List the names saved with ws.save_json. |
+| `ws.append_rows` | - | `EDIT_COPY` | offline | mutation, script only | Append rows to a JSON Lines table ``name`` (one JSON object per line) in the workspace data store; replace=True starts the table afresh. Use it for large tabular data in batches instead of one huge ws.save_json value. The whole table is capped like ws.save_json (SEMCP_WS_MAX_BYTES). Read it back with ws.read_rows. |
+| `ws.list` | - | `READ` | inspect | script only | List the names saved with ws.save_json, or with tables=True the row tables saved with ws.append_rows (read them with ws.read_rows). |
 | `ws.load_json` | - | `READ` | inspect | script only | Load a value saved earlier with ws.save_json. Raises if ``name`` was never saved. |
+| `ws.read_rows` | - | `READ` | inspect | script only | Read a page of rows saved with ws.append_rows: {rows, offset, next_offset, total}. |
 | `ws.save_json` | - | `EDIT_COPY` | offline | mutation, script only | Save a JSON-serialisable value under ``name`` in the workspace data store. |

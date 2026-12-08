@@ -10,6 +10,7 @@ SCADAPack XPDF payload.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 from .comutil import _read_text_file
@@ -17,6 +18,31 @@ from .errors import CEError, _format_com_error
 
 DEFAULT_BROKER_PROGID = "PSBroker.PServerBroker.1"
 DEFAULT_BROKER_CONTEXT_PROGID = "PServerBroker.PServerBrokerContext.1"
+
+LIBSET_KEEP = "KEEP"
+LIBSET_LATEST = "LATEST"
+_LIBSET_VERSION_RE = re.compile(r"^[vV]?(\d+(?:\.\d+){0,2})$")
+
+
+def normalise_libset(value: str | None) -> str:
+    """Canonical library-set selector shared by the broker context and Open*WithLibsetVersion.
+
+    Empty means KEEP (the project's own libset, as RemoteConnect itself does).
+    KEEP and LATEST are case-insensitive. An explicit version such as "16.2" or
+    "v16.2" becomes "V16.2". Anything else is rejected.
+    """
+    text = (value or "").strip()
+    if not text:
+        return LIBSET_KEEP
+    if text.upper() in (LIBSET_KEEP, LIBSET_LATEST):
+        return text.upper()
+    match = _LIBSET_VERSION_RE.match(text)
+    if match:
+        return "V" + match.group(1)
+    raise CEError(
+        f"Invalid SEMCP_LIBSET_VERSION '{text}'. Use KEEP (default), LATEST or a version such as 16.2."
+    )
+
 
 CONTROL_EXPERT = "control_expert"
 SCADAPACK_X70 = "scadapack_x70"
@@ -30,6 +56,11 @@ class BrokerProfile:
     context_progid: str = DEFAULT_BROKER_CONTEXT_PROGID
     xpdf: str = ""
     libset: str = ""
+
+    @property
+    def effective_libset(self) -> str:
+        """Libset selector actually used: normalised for SCADAPack, empty for plain Control Expert."""
+        return normalise_libset(self.libset) if self.xpdf else ""
 
     @property
     def product(self) -> str:
@@ -97,8 +128,7 @@ class BrokerMixin:
         try:
             context = win32com.client.Dispatch(profile.context_progid)
             context.XpdfContext = _read_text_file(profile.xpdf)
-            if profile.libset:
-                context.LibSetVersion = profile.libset
+            context.LibSetVersion = profile.effective_libset
             return context
         except Exception as exc:
             raise CEError(

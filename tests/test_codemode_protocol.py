@@ -108,7 +108,7 @@ class CodeModeProtocolTests(unittest.TestCase):
         prompts = await session.list_prompts()
         self.assertEqual([prompt.name for prompt in prompts.prompts], ["api-overview"])
         overview = await session.read_resource("api://overview")
-        self.assertIn("ws (3)", overview.contents[0].text)
+        self.assertIn("ws (5)", overview.contents[0].text)
 
 
 if __name__ == "__main__":

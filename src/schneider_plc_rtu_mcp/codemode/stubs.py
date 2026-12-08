@@ -38,7 +38,7 @@ NAMESPACE_SUMMARIES = {
     "modbus": "Modbus TCP live values: connect, status, read tags; writes are plan-only.",
     "sim": "The local Control Expert PLC simulator: start and stop are plan-only.",
     "session": "Server capabilities and session status.",
-    "ws": "Workspace data kept between runs: save_json, load_json, list.",
+    "ws": "Workspace data kept between runs: save_json, load_json, list, append_rows, read_rows.",
 }
 
 EFFECT_MEANING = {

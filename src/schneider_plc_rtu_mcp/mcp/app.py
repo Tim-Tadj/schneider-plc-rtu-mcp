@@ -21,7 +21,7 @@ from mcp.server.fastmcp import FastMCP
 from .. import __version__
 from ..api import load_operations
 from ..api.context import OperationContext, new_policy, new_session
-from ..core.confirm import Confirmer, dialog_confirmer
+from ..core.confirm import Confirmer, auto_confirmer, dialog_confirmer
 from ..core.dispatcher import Dispatcher
 from ..core.journal import Journal
 from ..core.registry import Effect, make_operation
@@ -126,6 +126,9 @@ def build_server(settings: Settings) -> FastMCP:
         mb=ModbusClient(),
         mcp=server,
     )
+    if settings.auto_confirm_enabled:
+        context.confirmer = auto_confirmer
+        log.warning("SEMCP_AUTO_CONFIRM is set: ticket commits run WITHOUT asking the user")
     context.dispatcher = Dispatcher(registry, policy, context, journal=journal_for(settings, context),
                                     confirmer=context.confirmer)
     context.tickets = context.dispatcher.tickets

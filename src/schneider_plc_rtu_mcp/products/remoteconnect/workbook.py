@@ -41,22 +41,49 @@ def _sheet_schema(sheet) -> dict:
     }
 
 
-def inspect_workbook(path: str, sheet_name: str | None = None, limit: int = 100) -> dict:
+def inspect_workbook(
+    path: str,
+    sheet_name: str | None = None,
+    limit: int = 100,
+    *,
+    offset: int = 0,
+    columns: list[str] | None = None,
+    compact: bool = False,
+    schemas: bool = False,
+) -> dict:
+    """Read workbook metadata and, optionally, one sheet's rows.
+
+    The default result (``compact=False``) lists every sheet's full schema under
+    ``sheets``, as internal callers expect. ``compact=True`` is the operation
+    view: with ``sheet_name`` it returns only that sheet under ``selected`` (rows,
+    columns, row_count, offset, next_offset) plus ``sheet_names``; without it,
+    ``sheets`` holds only ``{name, row_count}`` per sheet unless ``schemas`` asks
+    for the full column schemas.
+    """
     if limit < 0 or limit > 5000:
         raise BulkEditError("limit must be between 0 and 5000")
+    if offset < 0:
+        raise BulkEditError("offset must not be negative")
     source, book = _open(path)
     settings = book.sheet_by_index(0)
     metadata = {
         str(settings.cell_value(row, 0)): settings.cell_value(row, 2)
         for row in range(1, settings.nrows)
     }
-    schemas = [_sheet_schema(book.sheet_by_index(i)) for i in range(book.nsheets)]
     result = {
         "path": str(source),
         "format": "RemoteConnect Object Bulk Edit XLS",
         "metadata": metadata,
-        "sheets": schemas,
     }
+    if not compact or (schemas and not sheet_name):
+        result["sheets"] = [_sheet_schema(book.sheet_by_index(i)) for i in range(book.nsheets)]
+    elif not sheet_name:
+        result["sheets"] = [
+            {"name": sheet.name, "row_count": max(0, sheet.nrows - 2)}
+            for sheet in (book.sheet_by_index(i) for i in range(book.nsheets))
+        ]
+    if compact and sheet_name:
+        result["sheet_names"] = book.sheet_names()
     if sheet_name:
         try:
             sheet = book.sheet_by_name(sheet_name)
@@ -64,16 +91,63 @@ def inspect_workbook(path: str, sheet_name: str | None = None, limit: int = 100)
             raise BulkEditError(
                 f"Sheet not found: {sheet_name}. Available: {book.sheet_names()}"
             ) from exc
+        schema = _sheet_schema(sheet)
+        known = [column["field"] for column in schema["columns"]]
+        if columns:
+            missing = [name for name in columns if name not in known]
+            if missing:
+                raise BulkEditError(f"Unknown column field(s) in {sheet.name}: {missing}. Available: {known}")
+            wanted = set(columns)
+            schema["columns"] = [column for column in schema["columns"] if column["field"] in wanted]
         fields = [str(sheet.cell_value(1, col)) for col in range(sheet.ncols)]
-        rows = []
-        for row_index in range(2, min(sheet.nrows, 2 + limit)):
-            rows.append({
-                field: sheet.cell_value(row_index, col)
-                for col, field in enumerate(fields)
-                if field
-            })
-        result["selected"] = {**_sheet_schema(sheet), "rows": rows}
+        keep = {column["field"] for column in schema["columns"]}
+        first = 2 + offset
+        last = min(sheet.nrows, first + limit)
+        rows = [
+            {field: sheet.cell_value(row_index, col) for col, field in enumerate(fields) if field in keep}
+            for row_index in range(first, last)
+        ]
+        selected = {**schema, "rows": rows, "offset": offset,
+                    "next_offset": (last - 2) if last < sheet.nrows else None}
+        result["selected"] = selected
     return result
+
+
+def read_modbus_objects(path: str, sheet: str = "(2) Objects") -> list[dict]:
+    """Every named object with its ``ModbusRegister`` and ``ModbusDataType`` text.
+
+    Rows without a name are skipped. Registers are normalised to text without a
+    trailing ``.0``; an object with no Modbus register has an empty string.
+    In a 6-digit workbook, shorter numbers (coils, whose leading zeros the spreadsheet
+    dropped) are zero-padded to six digits.
+    """
+    _, book = _open(path)
+    try:
+        objects = book.sheet_by_name(sheet)
+    except Exception as exc:
+        raise BulkEditError(f"Sheet not found: {sheet}. Available: {book.sheet_names()}") from exc
+    fields = {str(objects.cell_value(1, col)): col for col in range(objects.ncols)}
+    missing = [name for name in ("ObjName", "ModbusRegister", "ModbusDataType") if name not in fields]
+    if missing:
+        raise BulkEditError(f"{sheet} has no column(s): {missing}")
+
+    def text(row: int, field: str) -> str:
+        value = _normalize(objects.cell_value(row, fields[field]))
+        return "" if value is None else str(value).strip()
+
+    found = []
+    for row in range(2, objects.nrows):
+        name = text(row, "ObjName")
+        if name:
+            found.append({"name": name, "register": text(row, "ModbusRegister"),
+                          "type": text(row, "ModbusDataType")})
+    # An .xls numeric cell loses leading zeros, so coil 000123 reads back as 123. When the
+    # sheet shows 6-digit addressing (3xxxxx or 4xxxxx registers), restore the zeros.
+    if any(len(row["register"]) == 6 and row["register"][0] in "34" for row in found):
+        for row in found:
+            if row["register"].isdigit() and len(row["register"]) < 6:
+                row["register"] = row["register"].zfill(6)
+    return found
 
 
 def _normalize(value):

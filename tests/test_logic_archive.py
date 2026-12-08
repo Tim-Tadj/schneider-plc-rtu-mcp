@@ -31,7 +31,7 @@ class LogicArchiveTests(unittest.TestCase):
             self.assertFalse(result["cached"])
             self.assertEqual(result["apx"], b"apx payload")
             self.assertEqual(result["apd"], b"apd payload")
-            self.assertEqual(result["method"], "UDE OpenAPX")
+            self.assertNotIn("method", result)
             self.assertFalse(result["ui_automation"])
             self.assertEqual(archive.read_bytes(), original)
 

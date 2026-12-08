@@ -186,6 +186,18 @@ internal sealed class Request
         return (bool)value;
     }
 
+    public int Int(string key, int fallback, int minimum, int maximum)
+    {
+        object value;
+        if (!Args.TryGetValue(key, out value) || value == null) return fallback;
+        int number;
+        try { number = Convert.ToInt32(value, CultureInfo.InvariantCulture); }
+        catch (Exception) { throw Bad("args." + key + " must be an integer"); }
+        if (number < minimum || number > maximum)
+            throw Bad("args." + key + " must be between " + minimum + " and " + maximum);
+        return number;
+    }
+
     public Dictionary<string, object> Object(string key)
     {
         return OptionalObject(Args, key);

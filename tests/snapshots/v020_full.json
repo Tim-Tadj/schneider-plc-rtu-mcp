@@ -261,9 +261,19 @@
      "title": "Path",
      "type": "string"
     },
+    "read_sections": {
+     "default": true,
+     "title": "Read Sections",
+     "type": "boolean"
+    },
     "rebuild_logic": {
      "default": true,
      "title": "Rebuild Logic",
+     "type": "boolean"
+    },
+    "verify_export": {
+     "default": true,
+     "title": "Verify Export",
      "type": "boolean"
     }
    },
@@ -283,6 +293,11 @@
   },
   "inputSchema": {
    "properties": {
+    "allow_full_rebuild_fallback": {
+     "default": true,
+     "title": "Allow Full Rebuild Fallback",
+     "type": "boolean"
+    },
     "rebuild_all": {
      "default": false,
      "title": "Rebuild All",
@@ -1103,6 +1118,52 @@
    "type": "object"
   }
  },
+ "diff_remoteconnect_configuration_workbooks": {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "inputSchema": {
+   "properties": {
+    "left_path": {
+     "title": "Left Path",
+     "type": "string"
+    },
+    "max_differences": {
+     "default": 500,
+     "title": "Max Differences",
+     "type": "integer"
+    },
+    "right_path": {
+     "title": "Right Path",
+     "type": "string"
+    },
+    "sheets": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Sheets"
+    }
+   },
+   "required": [
+    "left_path",
+    "right_path"
+   ],
+   "title": "diff_remoteconnect_configuration_workbooksArguments",
+   "type": "object"
+  }
+ },
  "export_project": {
   "annotations": {
    "destructiveHint": true,
@@ -1439,9 +1500,34 @@
   },
   "inputSchema": {
    "properties": {
+    "columns": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Columns"
+    },
+    "include_schemas": {
+     "default": false,
+     "title": "Include Schemas",
+     "type": "boolean"
+    },
     "limit": {
      "default": 100,
      "title": "Limit",
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "title": "Offset",
      "type": "integer"
     },
     "path": {
@@ -1862,6 +1948,93 @@
     "target"
    ],
    "title": "plan_remoteconnect_downloadArguments",
+   "type": "object"
+  }
+ },
+ "plan_remoteconnect_read_configuration": {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "inputSchema": {
+   "properties": {
+    "dnp3_address": {
+     "default": 1,
+     "title": "Dnp3 Address",
+     "type": "integer"
+    },
+    "logic_output_path": {
+     "default": "",
+     "title": "Logic Output Path",
+     "type": "string"
+    },
+    "output_path": {
+     "title": "Output Path",
+     "type": "string"
+    },
+    "overwrite": {
+     "default": false,
+     "title": "Overwrite",
+     "type": "boolean"
+    },
+    "project_path": {
+     "title": "Project Path",
+     "type": "string"
+    },
+    "skip_firmware_check": {
+     "default": false,
+     "title": "Skip Firmware Check",
+     "type": "boolean"
+    },
+    "target": {
+     "title": "Target",
+     "type": "string"
+    },
+    "workbook_path": {
+     "default": "",
+     "title": "Workbook Path",
+     "type": "string"
+    }
+   },
+   "required": [
+    "project_path",
+    "target",
+    "output_path"
+   ],
+   "title": "plan_remoteconnect_read_configurationArguments",
+   "type": "object"
+  }
+ },
+ "plan_remoteconnect_read_identity": {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "inputSchema": {
+   "properties": {
+    "dnp3_address": {
+     "default": 1,
+     "title": "Dnp3 Address",
+     "type": "integer"
+    },
+    "project_path": {
+     "title": "Project Path",
+     "type": "string"
+    },
+    "target": {
+     "title": "Target",
+     "type": "string"
+    }
+   },
+   "required": [
+    "project_path",
+    "target"
+   ],
+   "title": "plan_remoteconnect_read_identityArguments",
    "type": "object"
   }
  },
@@ -2429,6 +2602,42 @@
     "settings"
    ],
    "title": "set_project_settingsArguments",
+   "type": "object"
+  }
+ },
+ "stage_remoteconnect_project": {
+  "annotations": {
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "inputSchema": {
+   "properties": {
+    "include_csv": {
+     "default": true,
+     "title": "Include Csv",
+     "type": "boolean"
+    },
+    "output_dir": {
+     "title": "Output Dir",
+     "type": "string"
+    },
+    "overwrite": {
+     "default": false,
+     "title": "Overwrite",
+     "type": "boolean"
+    },
+    "source_path": {
+     "title": "Source Path",
+     "type": "string"
+    }
+   },
+   "required": [
+    "source_path",
+    "output_dir"
+   ],
+   "title": "stage_remoteconnect_projectArguments",
    "type": "object"
   }
  },

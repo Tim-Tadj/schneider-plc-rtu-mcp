@@ -130,8 +130,10 @@ class ProfileGoldenTests(unittest.TestCase):
         registry = load_operations()
         # 91 before Phase 4, which adds 5 plans, 3 commit-only executors and commit_ticket;
         # Phase 5 adds the three script-only workspace operations (ws.*); Phase 6 drops
-        # the two GUI-only operations (show_ui, open_animation_table).
-        self.assertEqual(len(registry), 101)
+        # the two GUI-only operations (show_ui, open_animation_table). Phase 7 adds
+        # rc.project.stage, rc.workbook.diff, two read-back plans and their two
+        # commit-only executors, modbus.read_objects and ws.append_rows/read_rows.
+        self.assertEqual(len(registry), 110)
         for (profile, online), expected in PROFILE_TOOLS.items():
             with self.subTest(profile=profile, online=online):
                 dispatcher = Dispatcher(registry, policy_for(profile, "1" if online else "0"))
@@ -148,10 +150,12 @@ class ProfileGoldenTests(unittest.TestCase):
         for op in registry:
             self.assertTrue(op.name.split(".")[0] in {"session", "ce", "rc", "plc", "sim", "modbus", "tickets", "ws"},
                             op.name)
-        # Commit-only executors and script-only workspace operations have no classic tool.
+        # Commit-only executors and script-only operations have no classic tool.
         self.assertEqual(sorted(op.name for op in registry if not op.classic),
-                         ["rc.online.comm_set", "rc.online.download", "rc.online.write_config",
-                          "ws.list", "ws.load_json", "ws.save_json"])
+                         ["modbus.read_objects",
+                          "rc.online.comm_set", "rc.online.download", "rc.online.read_config",
+                          "rc.online.read_identity", "rc.online.write_config",
+                          "ws.append_rows", "ws.list", "ws.load_json", "ws.read_rows", "ws.save_json"])
 
 
 class DispatcherBehaviourTests(unittest.TestCase):
