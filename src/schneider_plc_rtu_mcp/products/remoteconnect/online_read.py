@@ -4,9 +4,9 @@ They never change the controller: the bridge goes online on demand over DNP3/TCP
 reads, and goes offline again. Both run the bridge on a staged copy of the project,
 so the source bundle is never modified. Device contact is still ticketed: only the
 ``rc.online.read_*`` executors, run by ``commit_ticket`` through ``native/_online_exec.py``,
-call these functions. Nothing here uses ``CommitAuthority`` itself, and no vendor dialog
-is ever answered: the bridge gets an empty rule set, so any dialog is declined and
-aborts the read.
+call these functions. Nothing here uses ``CommitAuthority`` itself. Caller dialog rules never reach the bridge. The only
+dialog ever answered is the configuration read's own "Read ... successful." notice
+(OK); any other dialog is declined and aborts the operation.
 
 Device-side failures (no route, refused connection, timeout, vendor dialog) are
 returned as ``{"ok": False, "error": {...}}`` and never leave a partial output.
@@ -21,11 +21,13 @@ from pathlib import Path
 
 from ...core.atomic_file import ensure_separate_output, publish_copy
 from .native.client import EventCallback, NativeBridge, NativeBridgeError, export_configuration
-from .online_plan import PlanError, parse_target, project_files
+from .online_plan import READ_SUCCESS, PlanError, parse_target, project_files
 
 # No caller dialog rules: any vendor dialog is declined and aborts the operation. A rule answering
-# "yes" could accept a prompt that overwrites or downloads, and a read needs no dialog answered.
+# "yes" could accept a prompt that overwrites or downloads. The configuration read ends with a
+# "Read ... successful." notice that must be acknowledged, so it alone gets an OK.
 NO_DIALOG_ANSWERS: tuple = ()
+READ_DIALOGS: tuple = (READ_SUCCESS,)
 PROBE_TIMEOUT_S = 240
 READ_TIMEOUT_S = 2400
 # The bridge's ``online`` verb also implements write and download for the ticketed executor.
@@ -160,7 +162,7 @@ def read_configuration(project_path: str, target: str, output_path: str, workboo
         arguments = {"project": str(project), "mode": "read", "address": address,
                      "skip_firmware_check": bool(skip_firmware_check)}
         try:
-            response = _invoke(bridge, arguments, dialogs=NO_DIALOG_ANSWERS, timeout_s=READ_TIMEOUT_S, on_event=on_event)
+            response = _invoke(bridge, arguments, dialogs=READ_DIALOGS, timeout_s=READ_TIMEOUT_S, on_event=on_event)
         except NativeBridgeError as exc:
             return {**_failure("rc.online.read_config", exc), "target": address, "output": None,
                     "source_modified": False}

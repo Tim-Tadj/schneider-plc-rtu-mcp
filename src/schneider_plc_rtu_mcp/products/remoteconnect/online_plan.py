@@ -40,6 +40,21 @@ OPERATIONS = {
     "comm_set": {"operation": "rc.online.comm_set", "effect": "physical", "verb": "comm", "mode": None, "timeout_s": 300},
 }
 
+# Vendor dialogs that RemoteConnect always raises during an online read or write. Without an answer
+# the bridge declines them and the operation aborts, even after the transfer itself succeeded. They
+# are added to the plan after any caller rules (first match wins), so they show in the ticket.
+READ_SUCCESS = DialogRule(text=r"^Read[A-Za-z ]* successful\.$", answer="ok")
+WRITE_DIALOGS = (
+    DialogRule(text=r"^Write[A-Za-z ]* successful\.$", answer="ok"),
+    DialogRule(text=r"^Are you sure that you want to write the configuration and logic application to the device\?$",
+               answer="yes"),
+    DialogRule(text=r"^If you applied an Online Modification from the Logic Editor, the old logic source has been "
+                    r"removed from the controller\.", answer="ok"),
+    DialogRule(text=r"^The Logic Application will be stopped and restarted if this configuration is written\. "
+                    r"Click OK to proceed, or Cancel\.", answer="ok"),
+)
+BUILTIN_DIALOGS = {"read_config": (READ_SUCCESS,), "write_config": WRITE_DIALOGS}
+
 NOTE = ("Plan only. Nothing was sent to any device and there is no executor for this plan.")
 TICKET_NOTE = ("Nothing was sent to any device. Executing this plan needs the user to commit its ticket "
                "with commit_ticket and confirm it directly, with the full profile and the online opt-in.")
@@ -127,6 +142,7 @@ def build_plan(kind: str, project_path: str, *, target: dict | None, parameters:
         raise PlanError(f"Invalid expected dialog: {exc}") from None
     if run is not None:
         expected = tuple(run.dialogs) + expected
+    expected += BUILTIN_DIALOGS.get(kind, ())
     now = datetime.now(timezone.utc)
     return {
         "plan_id": _random.token_hex(16),

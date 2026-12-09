@@ -858,7 +858,8 @@ class online:
         the logic application if the read changed it). Returns a ticket; nothing is sent to any
         device until the user commits it with commit_ticket and confirms it directly. The
         committed read only reads the controller, never changes the source project, and publishes
-        nothing unless the read succeeded. No vendor dialog is ever answered. The ticket re-checks
+        nothing unless the read succeeded. The only vendor dialog answered is the closing
+        "Read ... successful." notice (OK); any other dialog aborts the read. The ticket re-checks
         the project file hashes at commit, and the output paths again against the write roots.
 
         rc.online.plan_read_config. Effect: READ (reads only); needs the full profile; classic tool plan_remoteconnect_read_configuration.
@@ -881,8 +882,11 @@ class online:
         This is RemoteConnect's Online "Write" (configuration plus logic). Validates
         the bundle and target like plan_remoteconnect_download. A logic application
         password, if given, is held in server memory with the ticket only; the
-        ticket records that one was supplied, never its value. Returns a ticket;
-        nothing is sent to any device until the user commits and confirms it.
+        ticket records that one was supplied, never its value. The plan always
+        answers RemoteConnect's own write prompts (Yes to "Are you sure ... write",
+        OK to the logic restart and Online Modification notices and to "Write ...
+        successful."), after any caller dialog rules. Returns a ticket; nothing is
+        sent to any device until the user commits and confirms it.
 
         rc.online.plan_write_config. Effect: READ (reads only); needs the full profile; classic tool plan_remoteconnect_write_configuration.
         """
@@ -1189,7 +1193,8 @@ class RcProject:
         the logic application if the read changed it). Returns a ticket; nothing is sent to any
         device until the user commits it with commit_ticket and confirms it directly. The
         committed read only reads the controller, never changes the source project, and publishes
-        nothing unless the read succeeded. No vendor dialog is ever answered. The ticket re-checks
+        nothing unless the read succeeded. The only vendor dialog answered is the closing
+        "Read ... successful." notice (OK); any other dialog aborts the read. The ticket re-checks
         the project file hashes at commit, and the output paths again against the write roots.
 
         rc.online.plan_read_config. Effect: READ (reads only); needs the full profile; classic tool plan_remoteconnect_read_configuration.
@@ -1212,8 +1217,11 @@ class RcProject:
         This is RemoteConnect's Online "Write" (configuration plus logic). Validates
         the bundle and target like plan_remoteconnect_download. A logic application
         password, if given, is held in server memory with the ticket only; the
-        ticket records that one was supplied, never its value. Returns a ticket;
-        nothing is sent to any device until the user commits and confirms it.
+        ticket records that one was supplied, never its value. The plan always
+        answers RemoteConnect's own write prompts (Yes to "Are you sure ... write",
+        OK to the logic restart and Online Modification notices and to "Write ...
+        successful."), after any caller dialog rules. Returns a ticket; nothing is
+        sent to any device until the user commits and confirms it.
 
         rc.online.plan_write_config. Effect: READ (reads only); needs the full profile; classic tool plan_remoteconnect_write_configuration.
         """
