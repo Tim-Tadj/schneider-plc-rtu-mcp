@@ -42,7 +42,7 @@ can check it:
 
 ```powershell
 mcpb validate path\to\staged\manifest.json
-mcpb info schneider-plc-rtu-mcp-1.1.0-windows-x64.mcpb
+mcpb info schneider-plc-rtu-mcp-1.1.1-windows-x64.mcpb
 ```
 
 Manifest validation checks package structure only.

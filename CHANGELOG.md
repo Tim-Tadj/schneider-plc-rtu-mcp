@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1 (2026-12-10)
+
+- RemoteConnect online: plans now answer RemoteConnect's own read and write dialogs. A
+  configuration read acknowledges "Read ... successful." (the only dialog a read answers); a
+  configuration write answers Yes to the write confirmation and OK to the logic restart and Online
+  Modification notices and to "Write ... successful.". Caller rules still match first. Before this,
+  `rc.online.read_config` tickets aborted at the end of an otherwise successful read.
+
 ## 1.1.0 (2026-12-08)
 
 - RemoteConnect online: fix the native bridge so read and write work against real SCADAPack x70

@@ -232,7 +232,7 @@ reads.
 
 - Names: package and repository `schneider-plc-rtu-mcp`, FastMCP display name `Schneider PLC/RTU`,
   MCP server key `schneider-plc-rtu` in the samples and bundles, frozen executable
-  `schneider-plc-rtu-mcp.exe`. Version 1.1.0.
+  `schneider-plc-rtu-mcp.exe`. Version 1.1.1.
 - Frozen worker: `packaging/server_launcher.py` is the PyInstaller entry script. It checks
   `sys.argv[1:2] == ["--script-worker"]` before importing anything except `sys` and runs
   `codemode.worker.main`, so `executor.frozen_worker_command()` (`[sys.executable, "--script-worker"]`)
