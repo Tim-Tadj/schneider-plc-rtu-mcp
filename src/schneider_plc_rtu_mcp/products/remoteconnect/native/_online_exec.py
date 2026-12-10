@@ -82,8 +82,8 @@ def execute_read(plan: dict, *, authority: CommitAuthority, bridge: NativeBridge
     """Run a confirmed read-only device contact (identity or configuration read-back).
 
     The contact is read-only but still needs the ticket's commit authority. Caller dialog
-    rules are never used: the read functions give the bridge no rules, so every vendor
-    dialog is declined.
+    rules are never used: the read functions answer only the read's own "Read ...
+    successful." notice, so every other vendor dialog is declined.
     """
     _check(plan, authority)
     target = plan["target"]

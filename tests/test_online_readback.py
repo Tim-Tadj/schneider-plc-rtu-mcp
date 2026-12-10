@@ -6,6 +6,7 @@ started, no vendor software runs and no device is contacted.
 
 import copy
 import importlib.util
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -300,7 +301,27 @@ class ReadBackTests(Base):
         self.assertEqual((call["verb"], call["args"]["mode"], call["args"]["skip_firmware_check"]),
                          ("online", "read", True))
         self.assertNotEqual(Path(call["args"]["project"]), self.project)
-        self.assertEqual(list(call["dialogs"]), [])
+        # Only the read's own "Read ... successful." notice is answered, and only with OK.
+        self.assertEqual(list(call["dialogs"]), list(online_read.READ_DIALOGS))
+        self.assertEqual([rule.answer for rule in call["dialogs"]], ["ok"])
+
+    def test_read_success_notice_is_the_only_dialog_answered(self):
+        rule = online_read.READ_SUCCESS
+        pattern = re.compile(rule.text, re.IGNORECASE)
+        self.assertTrue(pattern.search("Read configuration and Logic successful."))
+        for text in ("Write configuration and logic successful.", "Unable to read from device.",
+                     "Read configuration and Logic successful. Overwrite the project?"):
+            self.assertIsNone(pattern.search(text), text)
+
+    def test_read_plan_lists_the_builtin_rule_and_ignores_caller_rules(self):
+        bridge = FakeBridge(READ_OK, writes=b"<P/>")
+        d = self.dispatcher(bridge)
+        ticket = d.invoke("rc.online.plan_read_config", {"project_path": str(self.project), "target": "192.0.2.10",
+                                                         "output_path": str(self.out / "rb.prj")},
+                          Caller.TOOL, dialogs=[{"caption": "Anything", "answer": "yes"}])
+        self.assertEqual(ticket["expected_dialogs"], [online_read.READ_SUCCESS.to_wire()])
+        d.commit(ticket["ticket_id"], Caller.TOOL, confirm=accept)
+        self.assertEqual(list(bridge.calls[0]["dialogs"]), list(online_read.READ_DIALOGS))
 
     def test_workbook_export_runs_offline_on_the_new_prj(self):
         bridge = FakeBridge(READ_OK, writes=b"<Project from device/>")

@@ -9,6 +9,7 @@ validate without executing. The real offline smoke is opt-in (see
 import ast
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -438,6 +439,31 @@ class OnlinePlanTests(unittest.TestCase):
             self.invoke("rc.online.plan_download", project_path=str(self.root / "missing.prj"), target="192.0.2.1")
         with self.assertRaises(ExecutionError):
             self.invoke("rc.online.probe", Caller.SCRIPT, project_path=str(self.project), target="999.1.1.1")
+
+    def test_write_plan_answers_the_vendor_write_prompts(self):
+        caller = {"caption": "Extra", "text": "", "answer": "cancel"}
+        view = self.invoke("rc.online.plan_write_config", project_path=str(self.project), target="192.0.2.10",
+                           dialogs=[caller])
+        builtin = [rule.to_wire() for rule in online_plan.WRITE_DIALOGS]
+        self.assertEqual(view["expected_dialogs"], [caller] + builtin)  # caller rules match first
+        rules = online_plan.WRITE_DIALOGS
+        seen = {  # texts captured from RemoteConnect 3.x during a real write
+            "Write configuration and logic successful.": "ok",
+            "Are you sure that you want to write the configuration and logic application to the device?": "yes",
+            "If you applied an Online Modification from the Logic Editor, the old logic source has been removed "
+            "from the controller.  Write the latest source to the controller so that logic can be retrieved.": "ok",
+            "The Logic Application will be stopped and restarted if this configuration is written. Click OK to "
+            "proceed, or Cancel.        For online modification of the application, use the SCADAPack x70 Logic "
+            "Editor.": "ok",
+        }
+        for text, answer in seen.items():
+            matched = [rule.answer for rule in rules if re.search(rule.text, text, re.IGNORECASE)]
+            self.assertEqual(matched, [answer], text)
+        for text in ("Unable to write to the device.", "Write to Device cancelled by user.",
+                     "Read configuration and Logic successful."):
+            self.assertFalse([r for r in rules if re.search(r.text, text, re.IGNORECASE)], text)
+        download = self.invoke("rc.online.plan_download", project_path=str(self.project), target="192.0.2.10")
+        self.assertEqual(download["expected_dialogs"], [])
 
     def test_password_never_reaches_plan_or_journal(self):
         secret = "Plan-Secret-123"
